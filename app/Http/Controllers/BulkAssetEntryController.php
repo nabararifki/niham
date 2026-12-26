@@ -60,11 +60,31 @@ class BulkAssetEntryController extends Controller
             ? null
             : optional(auth()->user()->department)->id;
 
+        $existingLocations = $propertyId
+            ? Asset::where('property_id', $propertyId)
+                ->select('location')
+                ->whereNotNull('location')
+                ->where('location', '<>', '')
+                ->distinct()
+                ->orderBy('location')
+                ->pluck('location')
+            : collect();
+        $existingServiceTypes = $propertyId
+            ? Asset::where('property_id', $propertyId)
+                ->select('service_type')
+                ->whereNotNull('service_type')
+                ->where('service_type', '<>', '')
+                ->distinct()
+                ->orderBy('service_type')
+                ->pluck('service_type')
+            : collect();
+
         $blank = [
             'tag' => '', 'name' => '', 'category_id' => '',
             'department_id' => $lockedDepartmentId ?? '',
+            'location' => '', 'service_type' => '',
             'status' => 'in_service', 'model' => '', 'serial_number' => '',
-            'purchase_date' => '', 'purchase_cost' => '', 'remarks' => '',
+            'purchase_date' => '', 'eol_date' => '', 'purchase_cost' => '', 'remarks' => '',
         ];
 
         // Repopulate from old() so a validation failure doesn't wipe the grid.
@@ -76,6 +96,8 @@ class BulkAssetEntryController extends Controller
         return view('assets.bulk-manual', compact(
             'categories',
             'departments',
+            'existingLocations',
+            'existingServiceTypes',
             'rows',
             'lockedDepartmentId',
             'propertyId'
@@ -114,13 +136,16 @@ class BulkAssetEntryController extends Controller
             'assets.*.tag'           => 'required|string|max:64',
             'assets.*.category_id'   => 'required|integer',
             'assets.*.department_id' => 'nullable|integer',
+            'assets.*.location'      => 'nullable|string|max:255',
+            'assets.*.service_type'  => 'nullable|string|max:255',
             'assets.*.status'        => 'required|in:in_service,out_of_service,disposed',
             // These reach DB::table()->insert() unfiltered, so an over-long value
             // used to surface as a raw SQL error rather than a validation message.
             'assets.*.model'         => 'nullable|string|max:255',
             'assets.*.serial_number' => 'nullable|string|max:255',
             'assets.*.purchase_date' => 'nullable|string|max:32',
-            'assets.*.purchase_cost' => 'nullable|numeric',
+            'assets.*.eol_date'      => 'nullable|string|max:32',
+            'assets.*.purchase_cost' => 'nullable|numeric|min:0|max:999999999999999',
             'assets.*.remarks'       => 'nullable|string|max:120',
         ]);
 
@@ -174,10 +199,13 @@ class BulkAssetEntryController extends Controller
                 'tag'           => $tag,
                 'category_id'   => $catId,
                 'department_id' => $deptId,
+                'location'      => !empty(trim((string) ($item['location'] ?? ''))) ? mb_substr(trim((string) $item['location']), 0, 255) : null,
+                'service_type'  => !empty(trim((string) ($item['service_type'] ?? ''))) ? mb_substr(trim((string) $item['service_type']), 0, 255) : null,
                 'status'        => $item['status'] ?? 'in_service',
                 'serial_number' => $item['serial_number'] ?? null,
                 'model'         => $item['model'] ?? null,
                 'purchase_date' => $this->sanitizeDate($item['purchase_date'] ?? null),
+                'eol_date'      => $this->sanitizeDate($item['eol_date'] ?? null),
                 'purchase_cost' => is_numeric($item['purchase_cost'] ?? '') ? $item['purchase_cost'] : null,
                 'remarks'       => $remarks,
                 'editor'        => $editorId,

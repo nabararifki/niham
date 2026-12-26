@@ -6,6 +6,7 @@ use App\Exports\AssetsExport;
 use App\Models\Asset;
 use App\Models\Category;
 use App\Models\Department;
+use App\Services\AssetDocumentService;
 use App\Traits\HandlesDataGridMutations;
 use Auth;
 use Carbon\Carbon;
@@ -31,12 +32,13 @@ class AssetController extends Controller
     {
         $query = Asset::query();
 
-        // Search by 'name' or 'tag' fields if a search term is provided
+        // Search by 'name', 'tag', or 'service_type' fields if a search term is provided
         if ($request->filled('search')) {
             $searchTerm = $request->input('search');
             $query->where(function ($q) use ($searchTerm) {
                 $q->where('name', 'ilike', '%'.$searchTerm.'%')
-                    ->orWhere('tag', 'ilike', '%'.$searchTerm.'%');
+                    ->orWhere('tag', 'ilike', '%'.$searchTerm.'%')
+                    ->orWhere('service_type', 'ilike', '%'.$searchTerm.'%');
             });
         }
 
@@ -60,6 +62,25 @@ class AssetController extends Controller
             $query->where('status', $request->status);
         }
 
+        // Filter by service_type
+        if ($request->filled('service_type')) {
+            $query->where('service_type', $request->service_type);
+        }
+
+        // Filter by EOL status
+        if ($request->input('eol_status') === 'overdue') {
+            $query->whereNotNull('eol_date')->whereDate('eol_date', '<', today());
+        } elseif ($request->input('eol_status') === 'upcoming_30') {
+            $query->whereNotNull('eol_date')
+                ->whereDate('eol_date', '>=', today())
+                ->whereDate('eol_date', '<=', today()->addDays(30));
+        } elseif ($request->input('eol_status') === 'upcoming') {
+            $eolDays = max(1, min(365, (int) $request->input('eol_days', 30)));
+            $query->whereNotNull('eol_date')
+                ->whereDate('eol_date', '>=', today())
+                ->whereDate('eol_date', '<=', today()->addDays($eolDays));
+        }
+
         // Sort
         if ($request->filled('sort')) {
             $query->orderBy($request->sort);
@@ -70,8 +91,19 @@ class AssetController extends Controller
         $assets = $query->with(['category', 'department', 'attachments', 'property'])->paginate(15)->withQueryString();
         $categories = Category::with('property')->get();
         $departments = Department::with('property')->get();
+        $existingServiceTypes = Asset::select('service_type')
+            ->whereNotNull('service_type')
+            ->where('service_type', '<>', '')
+            ->distinct()
+            ->orderBy('service_type')
+            ->pluck('service_type');
 
-        return view('assets.index', ['assets' => $assets, 'categories' => $categories, 'departments' => $departments]);
+        return view('assets.index', [
+            'assets' => $assets,
+            'categories' => $categories,
+            'departments' => $departments,
+            'existingServiceTypes' => $existingServiceTypes,
+        ]);
     }
 
     /**
@@ -85,6 +117,7 @@ class AssetController extends Controller
             'categories'   => Category::with('property')->get(),
             'departments'  => Department::with('property')->get(),
             'existingLocations' => Asset::select('location')->whereNotNull('location')->where('location', '<>', '')->distinct()->orderBy('location')->pluck('location'),
+            'existingServiceTypes' => Asset::select('service_type')->whereNotNull('service_type')->where('service_type', '<>', '')->distinct()->orderBy('service_type')->pluck('service_type'),
             'existingTags' => Asset::select('tag')->distinct()->orderBy('tag')->get(),
         ]);
     }
@@ -92,7 +125,7 @@ class AssetController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, AssetDocumentService $documentService)
     {
         $this->authorize('create', Asset::class);
         $data = $request->validate([
@@ -101,16 +134,22 @@ class AssetController extends Controller
             'category_id' => 'required|exists:categories,id',
             'department_id' => 'required|exists:departments,id',
             'location' => 'nullable|string|max:255',
+            'service_type' => 'nullable|string|max:255',
             'status' => 'in:in_service,out_of_service,disposed',
             'serial_number' => 'nullable|string|max:255',
             'model' => 'nullable|string|max:255',
             'purchase_date' => 'nullable|date',
             'warranty_duration' => 'in:none,6m,1y,2y,3y',
-            'purchase_cost' => 'nullable|numeric',
+            'eol_date' => 'nullable|date',
+            'purchase_cost' => 'nullable|numeric|min:0|max:999999999999999',
             'vendor' => 'nullable|string|max:255',
             'remarks' => 'nullable|string|max:120',
             'attachment' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048', // Max 2MB
+            'documents' => 'nullable|array|max:10',
+            'documents.*' => 'file|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv|max:10240',
         ]);
+        $data['service_type'] = $request->filled('service_type') ? trim((string) $request->input('service_type')) : null;
+        $data['eol_date'] = $request->filled('eol_date') ? Carbon::parse($request->input('eol_date'))->toDateString() : null;
         $data['purchase_cost'] = $request->filled('purchase_cost') ? $request->input('purchase_cost') : null;
         $data['editor'] = Auth::id();
 
@@ -139,7 +178,7 @@ class AssetController extends Controller
         $data['warranty_date'] = $warrantyDate;
 
         // Remove fields not in $fillable — handled separately
-        unset($data['attachment'], $data['warranty_duration']);
+        unset($data['attachment'], $data['warranty_duration'], $data['documents']);
 
         // property_id is auto-assigned by BelongsToProperty trait
         $asset = Asset::create($data);
@@ -170,6 +209,10 @@ class AssetController extends Controller
             ]);
         }
 
+        if ($request->hasFile('documents')) {
+            $documentService->storeUploadedFiles($asset, $request->file('documents'), Auth::id());
+        }
+
         return redirect()->route('assets.show', $asset)->with('ok', 'Asset Created');
     }
 
@@ -183,6 +226,8 @@ class AssetController extends Controller
             'category',
             'department',
             'attachments',
+            'documents.uploader',
+            'editorUser',
         ]);
         $assetClass = Asset::class;
         $recentHistories = \App\Models\AssetHistory::where('asset_id', $asset->id)
@@ -202,13 +247,14 @@ class AssetController extends Controller
         $this->authorize('update', $asset);
 
         // Eager-load asset relations used in the view
-        $asset->loadMissing(['attachments', 'department']);
+        $asset->load(['attachments', 'department', 'documents']);
 
         return view('assets.edit', [
             'asset'        => $asset,
             'categories'   => Category::with('property')->get(),
             'departments'  => Department::with('property')->get(),
             'existingLocations' => Asset::select('location')->whereNotNull('location')->where('location', '<>', '')->distinct()->orderBy('location')->pluck('location'),
+            'existingServiceTypes' => Asset::select('service_type')->whereNotNull('service_type')->where('service_type', '<>', '')->distinct()->orderBy('service_type')->pluck('service_type'),
             'existingTags' => Asset::select('tag')->distinct()->orderBy('tag')->get(),
         ]);
     }
@@ -216,7 +262,7 @@ class AssetController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Asset $asset)
+    public function update(Request $request, Asset $asset, AssetDocumentService $documentService)
     {
         $this->authorize('update', $asset);
         $data = $request->validate([
@@ -225,16 +271,26 @@ class AssetController extends Controller
             'category_id' => 'required|exists:categories,id',
             'department_id' => 'nullable|exists:departments,id',
             'location' => 'nullable|string|max:255',
+            'service_type' => 'nullable|string|max:255',
             'status' => 'in:in_service,out_of_service,disposed',
             'serial_number' => 'nullable|string|max:255',
             'model' => 'nullable|string|max:255',
             'purchase_date' => 'nullable|date',
             'warranty_duration' => 'in:none,6m,1y,2y,3y',
-            'purchase_cost' => 'nullable|numeric',
+            'eol_date' => 'nullable|date',
+            'purchase_cost' => 'nullable|numeric|min:0|max:999999999999999',
             'vendor' => 'nullable|string|max:255',
             'remarks' => 'nullable|string|max:120',
             'attachment' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048', // Max 2MB
+            'documents' => 'nullable|array|max:10',
+            'documents.*' => 'file|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv|max:10240',
         ]);
+        if ($request->has('service_type')) {
+            $data['service_type'] = $request->filled('service_type') ? trim((string) $request->input('service_type')) : null;
+        }
+        if ($request->has('eol_date')) {
+            $data['eol_date'] = $request->filled('eol_date') ? Carbon::parse($request->input('eol_date'))->toDateString() : null;
+        }
         if ($request->has('purchase_cost')) {
             $data['purchase_cost'] = $request->filled('purchase_cost') ? $request->input('purchase_cost') : null;
         }
@@ -268,7 +324,7 @@ class AssetController extends Controller
         }
 
         // Remove fields not in $fillable — handled separately
-        unset($data['attachment'], $data['warranty_duration']);
+        unset($data['attachment'], $data['warranty_duration'], $data['documents']);
 
         $asset->update($data);
 
@@ -316,6 +372,10 @@ class AssetController extends Controller
             }
         }
 
+        if ($request->hasFile('documents')) {
+            $documentService->storeUploadedFiles($asset, $request->file('documents'), Auth::id());
+        }
+
         return redirect()->route('assets.show', $asset)->with('ok', 'Updated');
     }
 
@@ -328,36 +388,6 @@ class AssetController extends Controller
         $asset->forceDelete(); // Hard delete
 
         return redirect()->route('assets.index')->with('success', __('messages.asset_deleted'));
-    }
-
-    /**
-     * AJAX: Bulk update selected asset rows from DataGrid.
-     */
-    public function bulkUpdate(Request $request)
-    {
-        return $this->processBulkUpdate(
-            $request,
-            new Asset(),
-            ['status', 'location'],
-            [
-                'status'   => 'required|in:in_service,out_of_service,disposed',
-                'location' => 'nullable|string|max:255',
-            ],
-            function ($query): void {
-                if (! Auth::user()->isSuperAdmin() && ! Auth::user()->isRole('admin') && ! Auth::user()->hasExecutiveOversight()) {
-                    $query->where('department_id', Auth::user()->department_id);
-                }
-            },
-            function (Asset $asset, string $fieldName, mixed $newValue, array $attributes): array {
-                if ($fieldName === 'location') {
-                    $trimmed = is_string($newValue) ? trim($newValue) : '';
-                    $attributes['location'] = $trimmed !== '' ? $trimmed : null;
-                }
-                $attributes['editor'] = Auth::id();
-
-                return $attributes;
-            }
-        );
     }
 
     /**

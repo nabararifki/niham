@@ -298,7 +298,8 @@ class TenantRestoreService
         $now = now()->toDateTimeString();
         $assetRows = [];
         $attachRows = [];   // asset_uuid → attachment data (or null)
-        $histRows = [];   // asset_uuid → list of history rows
+        $docRows = [];      // asset_uuid → list of additional document rows
+        $histRows = [];     // asset_uuid → list of history rows
 
         foreach ($this->data['assets'] ?? [] as $a) {
             $uuid = $a['uuid'] ?? null;
@@ -307,19 +308,21 @@ class TenantRestoreService
             }
 
             $attachRows[$uuid] = $a['attachment'] ?? null;
+            $docRows[$uuid] = $a['documents'] ?? [];
             $histRows[$uuid] = $a['histories'] ?? [];
 
             $categoryId = isset($a['category_uuid']) ? ($catMap[$a['category_uuid']] ?? null) : null;
             $departmentId = isset($a['department_uuid']) ? ($deptMap[$a['department_uuid']] ?? null) : null;
 
             $row = $this->omit($a, [
-                'attachment', 'histories', 'category_uuid', 'department_uuid', 'location_id',
+                'attachment', 'documents', 'histories', 'category_uuid', 'department_uuid', 'location_id',
             ]);
 
             $row['property_id'] = $this->property->id;
             $row['category_id'] = $categoryId;
             $row['department_id'] = $departmentId;
             $row['location'] = $row['location'] ?? null;
+            $row['service_type'] = $row['service_type'] ?? null;
             $row['editor'] = null;
             $row['created_at'] = $this->toMySqlDatetime($row['created_at'] ?? $now);
             $row['updated_at'] = $now;
@@ -327,6 +330,7 @@ class TenantRestoreService
             // Normalise date-only cast columns
             $row['purchase_date'] = $this->toMySqlDate($row['purchase_date'] ?? null);
             $row['warranty_date'] = $this->toMySqlDate($row['warranty_date'] ?? null);
+            $row['eol_date'] = $this->toMySqlDate($row['eol_date'] ?? null);
 
             // Normalise soft-delete timestamp
             $row['deleted_at'] = isset($row['deleted_at'])
@@ -341,8 +345,8 @@ class TenantRestoreService
                 $assetRows,
                 uniqueBy: ['uuid'],
                 update: [
-                    'tag', 'name', 'category_id', 'department_id', 'location', 'status',
-                    'serial_number', 'model', 'purchase_date', 'warranty_date', 'purchase_cost',
+                    'tag', 'name', 'category_id', 'department_id', 'location', 'service_type', 'status',
+                    'serial_number', 'model', 'purchase_date', 'warranty_date', 'eol_date', 'purchase_cost',
                     'vendor', 'desc', 'remarks', 'deleted_at', 'property_id', 'updated_at',
                 ],
             );
@@ -354,6 +358,7 @@ class TenantRestoreService
             ->toArray();
 
         $this->restoreAttachments($attachRows, $assetIdMap, $now);
+        $this->restoreDocuments($docRows, $assetIdMap, $now);
         $this->restoreHistories($histRows, $assetIdMap, $now);
     }
 
@@ -380,6 +385,56 @@ class TenantRestoreService
                 ]],
                 uniqueBy: ['asset_id'],
                 update: ['path', 'type', 'updated_at'],
+            );
+        }
+    }
+
+    /**
+     * Restore additional multi-format asset documents (private local disk metadata).
+     * Backward-compatible with v0.15.0 archives that omit the `documents` key.
+     *
+     * @param  array<string, list<array<string,mixed>>>  $docRows
+     * @param  array<string, int>  $assetIdMap
+     */
+    private function restoreDocuments(array $docRows, array $assetIdMap, string $now): void
+    {
+        $upsertRows = [];
+
+        foreach ($docRows as $assetUuid => $documents) {
+            if (empty($documents) || ! isset($assetIdMap[$assetUuid])) {
+                continue;
+            }
+
+            $assetId = $assetIdMap[$assetUuid];
+
+            foreach ($documents as $doc) {
+                $docUuid = $doc['uuid'] ?? null;
+                $docPath = $doc['path'] ?? null;
+
+                if (! is_string($docUuid) || $docUuid === '' || ! is_string($docPath) || $docPath === '') {
+                    continue;
+                }
+
+                $upsertRows[] = [
+                    'uuid' => $docUuid,
+                    'asset_id' => $assetId,
+                    'property_id' => $this->property->id,
+                    'path' => $docPath,
+                    'original_name' => mb_substr((string) ($doc['original_name'] ?? basename($docPath)), 0, 255),
+                    'mime_type' => mb_substr((string) ($doc['mime_type'] ?? 'application/octet-stream'), 0, 127),
+                    'size' => max(0, (int) ($doc['size'] ?? 0)),
+                    'uploaded_by' => null,
+                    'created_at' => $this->toMySqlDatetime($doc['created_at'] ?? $now),
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        if (! empty($upsertRows)) {
+            DB::table('asset_documents')->upsert(
+                $upsertRows,
+                uniqueBy: ['uuid'],
+                update: ['asset_id', 'property_id', 'path', 'original_name', 'mime_type', 'size', 'uploaded_by', 'updated_at'],
             );
         }
     }
@@ -423,72 +478,103 @@ class TenantRestoreService
 
     private function extractMedia(): void
     {
-        $disk = Storage::disk('public');
+        $publicDisk = Storage::disk('public');
+        $localDisk = Storage::disk('local');
         $mediaBase = $this->extractPath.DIRECTORY_SEPARATOR.'media';
+        $privateMediaBase = $this->extractPath.DIRECTORY_SEPARATOR.'private-media';
 
-        if (! is_dir($mediaBase)) {
-            return;
+        // ── 1. Public media (media/ → public disk) ───────────────────────────
+        if (is_dir($mediaBase)) {
+            $propData = $this->data['property'] ?? [];
+            $logoFinal = null;
+            $bgFinal = null;
+
+            foreach (['logo_path', 'background_image_path'] as $field) {
+                $relativePath = $propData[$field] ?? null;
+
+                if (! is_string($relativePath) || $relativePath === '') {
+                    continue;
+                }
+
+                $srcFile = $this->secureJoin($mediaBase, $relativePath);
+                if (! $srcFile || ! file_exists($srcFile)) {
+                    continue;
+                }
+
+                $currentPath = $this->property->$field;
+                if ($currentPath && $currentPath !== $relativePath && $publicDisk->exists($currentPath)) {
+                    $publicDisk->delete($currentPath);
+                }
+
+                $publicDisk->putFileAs(
+                    dirname($relativePath),
+                    new HttpFile($srcFile),
+                    basename($relativePath),
+                );
+
+                match ($field) {
+                    'logo_path' => $logoFinal = $relativePath,
+                    'background_image_path' => $bgFinal = $relativePath,
+                };
+            }
+
+            $brandingUpdate = array_filter([
+                'logo_path' => $logoFinal,
+                'background_image_path' => $bgFinal,
+            ], static fn (?string $v): bool => $v !== null);
+
+            if (! empty($brandingUpdate)) {
+                $this->property->update($brandingUpdate);
+            }
+
+            foreach ($this->data['assets'] ?? [] as $assetRow) {
+                $relativePath = $assetRow['attachment']['path'] ?? null;
+
+                if (! is_string($relativePath) || $relativePath === '') {
+                    continue;
+                }
+
+                $srcFile = $this->secureJoin($mediaBase, $relativePath);
+                if (! $srcFile || ! file_exists($srcFile)) {
+                    continue;
+                }
+
+                $publicDisk->putFileAs(
+                    dirname($relativePath),
+                    new HttpFile($srcFile),
+                    basename($relativePath),
+                );
+            }
         }
 
-        $propData = $this->data['property'] ?? [];
-        $logoFinal = null;
-        $bgFinal = null;
+        // ── 2. Private media (private-media/ → local private disk only) ──────
+        if (is_dir($privateMediaBase)) {
+            foreach ($this->data['assets'] ?? [] as $assetRow) {
+                foreach ($assetRow['documents'] ?? [] as $doc) {
+                    $relativePath = $doc['path'] ?? null;
 
-        foreach (['logo_path', 'background_image_path'] as $field) {
-            $relativePath = $propData[$field] ?? null;
+                    if (! is_string($relativePath) || $relativePath === '') {
+                        continue;
+                    }
 
-            if (! is_string($relativePath) || $relativePath === '') {
-                continue;
+                    $srcFile = $this->secureJoin($privateMediaBase, $relativePath);
+                    if (! $srcFile || ! file_exists($srcFile)) {
+                        continue;
+                    }
+
+                    $stored = $localDisk->putFileAs(
+                        dirname($relativePath),
+                        new HttpFile($srcFile),
+                        basename($relativePath),
+                    );
+
+                    if ($stored) {
+                        $absDest = $localDisk->path($stored);
+                        @chmod(dirname($absDest), 0775);
+                        @chmod($absDest, 0664);
+                    }
+                }
             }
-
-            $srcFile = $this->secureJoin($mediaBase, $relativePath);
-            if (! $srcFile || ! file_exists($srcFile)) {
-                continue;
-            }
-
-            $currentPath = $this->property->$field;
-            if ($currentPath && $currentPath !== $relativePath && $disk->exists($currentPath)) {
-                $disk->delete($currentPath);
-            }
-
-            $disk->putFileAs(
-                dirname($relativePath),
-                new HttpFile($srcFile),
-                basename($relativePath),
-            );
-
-            match ($field) {
-                'logo_path' => $logoFinal = $relativePath,
-                'background_image_path' => $bgFinal = $relativePath,
-            };
-        }
-
-        $brandingUpdate = array_filter([
-            'logo_path' => $logoFinal,
-            'background_image_path' => $bgFinal,
-        ], static fn (?string $v): bool => $v !== null);
-
-        if (! empty($brandingUpdate)) {
-            $this->property->update($brandingUpdate);
-        }
-
-        foreach ($this->data['assets'] ?? [] as $assetRow) {
-            $relativePath = $assetRow['attachment']['path'] ?? null;
-
-            if (! is_string($relativePath) || $relativePath === '') {
-                continue;
-            }
-
-            $srcFile = $this->secureJoin($mediaBase, $relativePath);
-            if (! $srcFile || ! file_exists($srcFile)) {
-                continue;
-            }
-
-            $disk->putFileAs(
-                dirname($relativePath),
-                new HttpFile($srcFile),
-                basename($relativePath),
-            );
         }
     }
 

@@ -36,8 +36,8 @@ class AssetImportController extends Controller
      * the bulk path can't quietly accept something the single path refuses.
      */
     private const EDITABLE_FIELDS = [
-        'tag', 'name', 'category_id', 'department_id', 'location', 'status',
-        'model', 'serial_number', 'purchase_date', 'purchase_cost', 'remarks',
+        'tag', 'name', 'category_id', 'department_id', 'location', 'service_type', 'status',
+        'model', 'serial_number', 'purchase_date', 'eol_date', 'purchase_cost', 'remarks',
     ];
 
     /**
@@ -672,11 +672,11 @@ class AssetImportController extends Controller
      */
     private function applyBulkCoercionNotes(array $rowIds, string $fieldName, mixed $newValue): void
     {
-        if (!in_array($fieldName, ['purchase_date', 'purchase_cost'], true)) {
+        if (!in_array($fieldName, ['purchase_date', 'eol_date', 'purchase_cost'], true)) {
             return;
         }
 
-        $result = $fieldName === 'purchase_date'
+        $result = in_array($fieldName, ['purchase_date', 'eol_date'], true)
             ? $this->coerceToDate($newValue)
             : $this->coerceToDecimal($newValue);
 
@@ -720,11 +720,11 @@ class AssetImportController extends Controller
         $notes = json_decode($stagingRow->_coercion_notes ?? '', true);
         $notes = is_array($notes) ? $notes : [];
 
-        if (!in_array($fieldName, ['purchase_date', 'purchase_cost'], true)) {
+        if (!in_array($fieldName, ['purchase_date', 'eol_date', 'purchase_cost'], true)) {
             return empty($notes) ? null : json_encode($notes);
         }
 
-        $result = $fieldName === 'purchase_date'
+        $result = in_array($fieldName, ['purchase_date', 'eol_date'], true)
             ? $this->coerceToDate($newValue)
             : $this->coerceToDecimal($newValue);
 
@@ -1478,11 +1478,15 @@ class AssetImportController extends Controller
                     'category_id'   => $catId,
                     'department_id' => $deptId,
                     'location'      => !empty(trim((string) ($row->location ?? ''))) ? mb_substr(trim((string) $row->location), 0, 255) : null,
+                    'service_type'  => !empty(trim((string) ($row->service_type ?? ''))) ? mb_substr(trim((string) $row->service_type), 0, 255) : null,
                     'status'        => $row->status ?? 'in_service',
                     'serial_number' => $row->serial_number ?: null,
                     'model'         => $row->model ?: null,
                     'purchase_date' => $this->sanitizeDate($row->purchase_date),
-                    'purchase_cost' => is_numeric($row->purchase_cost ?? '') ? $row->purchase_cost : null,
+                    'eol_date'      => $this->sanitizeDate($row->eol_date ?? null),
+                    'purchase_cost' => (is_numeric($row->purchase_cost ?? '') && abs((float) $row->purchase_cost) <= 999999999999999.99)
+                        ? $row->purchase_cost
+                        : null,
                     'remarks'       => $remarks,
                     'editor'        => $editorId,
                     'property_id'   => $propertyId,

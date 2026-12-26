@@ -41,6 +41,8 @@ class UserFactory extends Factory
             'notify_all_properties' => false,
             'notify_email'          => false,
             'email_frequency'       => 'immediate',
+            'notify_eol'            => false,
+            'eol_reminder_days'     => 30,
         ];
     }
 

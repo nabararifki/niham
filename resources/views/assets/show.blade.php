@@ -41,6 +41,7 @@
                                 <div><strong class="text-gray-900 dark:text-gray-100">{{ __('messages.category') }}</strong> <span class="text-gray-700 dark:text-gray-300">{{ $asset->category->name ?? '-' }}</span></div>
                                 <div><strong class="text-gray-900 dark:text-gray-100">{{ __('messages.department') }}</strong> <span class="text-gray-700 dark:text-gray-300">{{ $asset->department->name ?? '-' }}</span></div>
                                 <div><strong class="text-gray-900 dark:text-gray-100">{{ __('messages.locations') ?? 'Location' }}</strong> <span class="text-gray-700 dark:text-gray-300">{{ $asset->location ?: '-' }}</span></div>
+                                <div><strong class="text-gray-900 dark:text-gray-100">{{ __('messages.service_type') }}</strong> <span class="text-gray-700 dark:text-gray-300">{{ $asset->service_type ?: '-' }}</span></div>
                                 <div class="flex items-center gap-2">
                                     <strong class="text-gray-900 dark:text-gray-100">{{ __('messages.status') }}</strong> 
                                     <span class="text-gray-700 dark:text-gray-300">{{ ucfirst(str_replace('_', ' ', $asset->status)) }}</span>
@@ -82,6 +83,23 @@
                                     @endif
                                 </div>
                                 <div><strong class="text-gray-900 dark:text-gray-100">{{ __('messages.purchase_cost') }}</strong> <span class="text-gray-700 dark:text-gray-300">{{ $asset->purchase_cost ? 'Rp ' . number_format($asset->purchase_cost, 0, ',', '.') : '-' }}</span></div>
+                                <div>
+                                    <strong class="text-gray-900 dark:text-gray-100">{{ __('messages.eol_date') }}</strong>
+                                    @if ($asset->eol_date)
+                                        @php
+                                            $isEolOverdue = $asset->eol_date->lt(today());
+                                        @endphp
+                                        @if ($isEolOverdue)
+                                            <span class="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-200 ml-1">
+                                                {{ $asset->eol_date->format('d M Y') }} · {{ __('messages.overdue') }}
+                                            </span>
+                                        @else
+                                            <span class="text-gray-700 dark:text-gray-300 ml-1">{{ $asset->eol_date->format('d M Y') }}</span>
+                                        @endif
+                                    @else
+                                        <span class="text-gray-700 dark:text-gray-300 ml-1">-</span>
+                                    @endif
+                                </div>
                                 <div><strong class="text-gray-900 dark:text-gray-100">{{ __('messages.vendor') }}</strong> <span class="text-gray-700 dark:text-gray-300">{{ $asset->vendor ?: '-' }}</span></div>
                                 <div><strong class="text-gray-900 dark:text-gray-100">{{ __('messages.last_editor') }}</strong> <span class="text-gray-700 dark:text-gray-300">{{ $asset->editorUser?->name ?? __('messages.n_a') }}</span></div>
                             </div>
@@ -136,6 +154,94 @@
                             <div class="bg-gray-50/80 dark:bg-gray-700/50 p-4 rounded-lg border border-gray-200/40 dark:border-gray-600 text-gray-700 dark:text-gray-300 whitespace-pre-line shadow-sm" style="overflow-wrap: anywhere;">
                                 {{ $asset->remarks ?: __('messages.no_remarks_provided') }}
                             </div>
+                        </div>
+
+                        <!-- Additional Attachments (Photos & Documents) -->
+                        <div class="pt-4 border-t border-gray-200/50 dark:border-gray-700 space-y-4">
+                            <strong class="text-gray-900 dark:text-gray-100 block">{{ __('messages.additional_attachments') }}</strong>
+
+                            @if ($asset->documents->isEmpty())
+                                <div class="bg-gray-50/80 dark:bg-gray-700/40 p-4 rounded-lg border border-gray-200/40 dark:border-gray-600 text-sm text-gray-500 dark:text-gray-400">
+                                    {{ __('messages.no_documents_attached') }}
+                                </div>
+                            @else
+                                <ul class="space-y-2">
+                                    @foreach ($asset->documents as $doc)
+                                        <li class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-gray-50/80 dark:bg-gray-900/40 border border-gray-200/60 dark:border-gray-700">
+                                            <div class="flex items-center gap-3 min-w-0">
+                                                @if ($doc->isImage())
+                                                    <a href="{{ route('assets.documents.preview', [$asset, $doc]) }}" target="_blank" class="shrink-0">
+                                                        <img src="{{ route('assets.documents.preview', [$asset, $doc]) }}"
+                                                             alt="{{ $doc->original_name }}"
+                                                             class="w-12 h-12 rounded-md object-cover border border-gray-200 dark:border-gray-700" />
+                                                    </a>
+                                                @else
+                                                    <div class="w-12 h-12 rounded-md bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-xs font-bold uppercase text-gray-600 dark:text-gray-200 shrink-0">
+                                                        {{ pathinfo($doc->original_name, PATHINFO_EXTENSION) ?: 'FILE' }}
+                                                    </div>
+                                                @endif
+                                                <div class="min-w-0">
+                                                    <p class="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{{ $doc->original_name }}</p>
+                                                    <p class="text-xs text-gray-500 dark:text-gray-400">
+                                                        {{ $doc->formattedSize() }}
+                                                        @if ($doc->uploader)
+                                                            · {{ __('messages.uploaded_by') }} {{ $doc->uploader->name }}
+                                                        @endif
+                                                        · {{ $doc->created_at?->format('d M Y') }}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <div class="flex items-center gap-2 shrink-0">
+                                                @if ($doc->isImage() || $doc->isPdf())
+                                                    <a href="{{ route('assets.documents.preview', [$asset, $doc]) }}" target="_blank"
+                                                       class="inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
+                                                        {{ __('messages.preview') }}
+                                                    </a>
+                                                @endif
+                                                <a href="{{ route('assets.documents.download', [$asset, $doc]) }}"
+                                                   class="inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
+                                                    {{ __('messages.download') }}
+                                                </a>
+                                                @can('update', $assetClass)
+                                                    <button type="button"
+                                                            @click="$dispatch('confirm-delete-document', { formId: 'delete-doc-{{ $doc->uuid }}' })"
+                                                            class="inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium bg-red-600 hover:bg-red-700 text-white">
+                                                        {{ __('messages.delete') }}
+                                                    </button>
+                                                @endcan
+                                            </div>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @endif
+
+                            @can('update', $assetClass)
+                                <form action="{{ route('assets.documents.store', $asset) }}"
+                                      method="POST"
+                                      enctype="multipart/form-data"
+                                      class="pt-3 border-t border-gray-200/40 dark:border-gray-700/60 space-y-2">
+                                    @csrf
+                                    <p class="text-xs text-gray-500 dark:text-gray-400">
+                                        {{ __('messages.additional_attachments_hint') }} {{ __('messages.max_files_info') }}
+                                    </p>
+                                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                        <input type="file"
+                                               name="documents[]"
+                                               multiple
+                                               required
+                                               accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
+                                               class="block w-full text-xs text-gray-700 dark:text-gray-200 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 dark:file:bg-indigo-950/40 file:text-accent hover:file:bg-indigo-100 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900/50" />
+                                        <button type="submit"
+                                                class="shrink-0 inline-flex items-center justify-center px-4 py-2 bg-accent hover:opacity-90 text-white rounded-md text-xs font-semibold uppercase tracking-wider">
+                                            {{ __('messages.upload_attachments') }}
+                                        </button>
+                                    </div>
+                                    <x-input-error :messages="$errors->get('documents')" />
+                                    @foreach ($errors->get('documents.*') as $docErrors)
+                                        <x-input-error :messages="$docErrors" />
+                                    @endforeach
+                                </form>
+                            @endcan
                         </div>
                     </div>
                 </div>
@@ -208,4 +314,43 @@
             </div>
         </div>
     </div>
+
+    @can('update', $assetClass)
+        @if ($asset->documents->isNotEmpty())
+            <div x-data="{
+                    targetFormId: null,
+                    openDialog(detail) {
+                        this.targetFormId = detail.formId;
+                        document.getElementById('delete_document_modal')?.showModal();
+                    },
+                    confirmDeleteRow() {
+                        document.getElementById('delete_document_modal')?.close();
+                        if (this.targetFormId) {
+                            document.getElementById(this.targetFormId)?.submit();
+                        }
+                    },
+                    cancelDeleteRow() {
+                        this.targetFormId = null;
+                        document.getElementById('delete_document_modal')?.close();
+                    }
+                 }"
+                 @confirm-delete-document.window="openDialog($event.detail)">
+                @foreach ($asset->documents as $doc)
+                    <form id="delete-doc-{{ $doc->uuid }}"
+                          action="{{ route('assets.documents.destroy', [$asset, $doc]) }}"
+                          method="POST"
+                          class="hidden">
+                        @csrf
+                        @method('DELETE')
+                    </form>
+                @endforeach
+
+                <x-confirm-dialog
+                    id="delete_document_modal"
+                    :title="__('messages.delete_document')"
+                    :message="__('messages.delete_document_confirm')"
+                />
+            </div>
+        @endif
+    @endcan
 </x-app-layout>

@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0] - 2026-12-26
+### Added
+- **Service Type & EOL Date on Assets**: Added optional `service_type` (with reusable Alpine.js `<x-combobox>` per-tenant autocomplete) and `eol_date` columns across asset create, edit, show, and index views, including `service_type` and `eol_status` (`overdue`, `upcoming_30`, `upcoming` with `eol_days`) filters and high-contrast red overdue highlighting (`lt(today())`).
+- **Private Multi-Format Asset Documents (`asset_documents`)**: Added 1-to-Many additional attachments (up to 10 files × 10 MB per upload; images, PDF, Office, TXT/CSV) stored on the private `local` disk, separate from the existing 1-to-1 primary photo (`attachments` on `public`). Images are automatically resized (max 1920px wide) and compressed to JPEG quality 80 via Intervention Image GD. Enforced `AssetPolicy`, anti-IDOR asset ownership checks, inline preview for images/PDF only, and zero-orphan cleanup on document deletion, `Asset::forceDelete()`, and `PropertyController::destroy()`.
+- **Smart Importer & Bulk Manual Integration**: Added `service_type` and `eol_date` to Smart Importer (bilingual auto-mapping with anti-conflict regexes and Jaro-Winkler false-positive guard, soft-warning `_coercion_notes`, 14-column review table) and added `location`, `service_type` (single teleported popover autocomplete), and `eol_date` to Bulk Manual Entry.
+- **Per-User EOL Notifications & Daily Scheduler**: Added `users.notify_eol`, `users.eol_reminder_days` (1–365), and `asset_eol_notification_logs` with strict toggle-based scoping (`notify_department` / `notify_all_properties` prerequisite enforced on both UI and server). Added hybrid `AssetEolReminderNotification` (1 asset → direct UUID link; >1 assets → single summary notification to filtered `assets.index`), atomic deduplication with rollback on delivery failure, and `app:send-eol-reminders` scheduled daily at `07:30` (30 min before `app:send-email-digests`).
+- **Export & Private-Safe Backup/Restore**: Extended `AssetsExport` to 16 columns and `assets/pdf.blade.php` to 15 columns (A4 landscape with `.eol-overdue` styling). Updated `TenantBackupService` and `TenantRestoreService` to archive `asset_documents` exclusively under `private-media/` (extracted only to `local` disk via `secureJoin()`), export/restore `notify_eol` and `eol_reminder_days`, and stay backward-compatible with `v0.15.0` archives.
+- **Test Coverage**: Added 4 v0.16.0 feature test suites (`AssetV016CoreAndDocumentsTest`, `SmartImportAndBulkManualV016Test`, `EolNotificationsAndSchedulerTest`, `ExportAndBackupV016Test`), bringing the suite to **258 passed (1179 assertions)**.
+
+### Changed
+- **Zero-CLS DataGrid Toolbar**: Added optional `$toolbarLeft` and `$belowToolbar` slots to `<x-datagrid>` so the selection bar sits inline with the `Filters` button on `assets.index` and `users.index` (`min-h-[42px]`), moving explanatory hints into a teleported `<x-tooltip>`.
+- **Removed Index Mass Edit Controls**: Removed inline header mass-edit controls, `:bulk-update-url` props, `assets.bulk-update` / `users.bulk-update` routes, `AssetController::bulkUpdate()`, `UserController::bulkUpdate()`, unused `$bulkRoles`, and dead `HandlesDataGridMutations::processBulkUpdate()`. Multi-select Bulk Delete on all index tables and mass-edit in Smart Importer remain intact.
+- **Cleanup**: Removed 3 dangling legacy attachment routes in `routes/web.php` and deleted the orphaned `resources/views/profile/partials/update-notification-preferences-form.blade.php`.
+
+### Fixed
+- **`assets.purchase_cost` Numeric Overflow (`SQLSTATE[22003]`)**: Widened `assets.purchase_cost` from `DECIMAL(12, 2)` to `DECIMAL(18, 2)` and added safe `0..999999999999999` validation/coercion bounds in `AssetController`, `BulkAssetEntryController`, `CoercesImportValues`, `AssetImportController::storeBatch()`, and asset forms.
+- **Strict Mode Defaults**: Added default attribute values on `User::$attributes` (and updated factories) for `Model::shouldBeStrict()` compatibility.
+- **Smart Importer Auto-Mapping Guard**: Prevented Jaro-Winkler fuzzy-match false positives between unrelated headers and `service_type`/`eol_date`.
+
+### Upgrade Notes
+- **5 non-destructive migrations** (`php artisan migrate --force`): adds `service_type`/`eol_date` to `assets` and `temporary_asset_imports`, creates `asset_documents`, adds EOL preferences to `users` + creates `asset_eol_notification_logs`, and widens `assets.purchase_cost` to `DECIMAL(18, 2)`.
+- **Run `npm ci && npm run build`**, `php artisan optimize`, and `php artisan queue:restart`.
+- **Scheduler**: Verify `php artisan schedule:list` shows `app:send-eol-reminders` at `07:30` and `app:send-email-digests` at `08:00`, with cron `schedule:run` active.
+- **Storage & Upload Limits**: Ensure `storage/app/private/asset-documents` permissions (`0775`/`0664`) and Nginx/PHP limits (`client_max_body_size`, `post_max_size`, `upload_max_filesize`) accommodate multi-file uploads up to 10 × 10 MB.
+
 ## [0.14.8] - 2026-08-29
 ### Added
 - **Excel Formula Evaluation in Smart Importer**: Spreadsheet cells containing formulas (`FormulaCell`, e.g. `=CONCATENATE(...)`, `=SUM(...)`) now stage their evaluated computed values instead of raw formula strings. The computed values cached in the XLSX XML `<v>` node are extracted via `CoercesImportValues::rowToStrings()`.

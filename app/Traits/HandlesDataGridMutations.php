@@ -9,88 +9,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Validator;
 
 trait HandlesDataGridMutations
 {
     private const DATAGRID_BULK_LIMIT = 200;
-
-    /**
-     * Execute a tenant-scoped, RBAC-authorized bulk column update on a model.
-     *
-     * @param  array<int, string>  $allowedFields
-     * @param  array<string, string|array<int, mixed>>  $fieldRules
-     */
-    protected function processBulkUpdate(
-        Request $request,
-        Model $model,
-        array $allowedFields,
-        array $fieldRules = [],
-        ?callable $scopeCallback = null,
-        ?callable $beforeItemUpdate = null
-    ): JsonResponse {
-        $validated = $request->validate([
-            'row_ids'    => 'required|array|min:1|max:' . self::DATAGRID_BULK_LIMIT,
-            'row_ids.*'  => 'required|integer|min:1',
-            'field_name' => 'required|string',
-            'new_value'  => 'nullable',
-        ]);
-
-        $fieldName = $validated['field_name'];
-        if (! in_array($fieldName, $allowedFields, true)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Field is not allowed for bulk update.',
-            ], 422);
-        }
-
-        $newValue = $validated['new_value'] ?? null;
-        if (isset($fieldRules[$fieldName])) {
-            Validator::make(
-                ['new_value' => $newValue],
-                ['new_value' => $fieldRules[$fieldName]]
-            )->validate();
-        }
-
-        $ids = array_values(array_unique(array_map('intval', $validated['row_ids'])));
-
-        $query = $model->newQuery();
-        $this->applyTenantDataGridScope($query, $model);
-
-        if ($scopeCallback !== null) {
-            $scopeCallback($query, $request);
-        }
-
-        $records = $query->whereIn($model->getKeyName(), $ids)->get();
-
-        if ($records->isEmpty()) {
-            return response()->json([
-                'success'      => true,
-                'updatedCount' => 0,
-            ]);
-        }
-
-        $updatedCount = 0;
-
-        DB::transaction(function () use ($records, $fieldName, $newValue, $beforeItemUpdate, &$updatedCount): void {
-            foreach ($records as $record) {
-                $this->authorize('update', $record);
-
-                $attributes = [$fieldName => $newValue];
-                if ($beforeItemUpdate !== null) {
-                    $attributes = $beforeItemUpdate($record, $fieldName, $newValue, $attributes);
-                }
-
-                $record->update($attributes);
-                $updatedCount++;
-            }
-        });
-
-        return response()->json([
-            'success'      => true,
-            'updatedCount' => $updatedCount,
-        ]);
-    }
 
     /**
      * Execute a tenant-scoped, RBAC-authorized bulk delete on a model.

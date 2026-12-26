@@ -156,7 +156,7 @@
 
             <div class="mt-auto px-4 py-3 border-t border-gray-200/50 dark:border-gray-700/50 text-xs text-gray-400 dark:text-gray-500 flex items-center justify-between">
                 <span>{{ config('app.name', 'NIHAM') }}</span>
-                <span class="font-mono font-semibold">v{{ config('app.version', '0.15.0') }}</span>
+                <span class="font-mono font-semibold">v{{ config('app.version', '0.16.0') }}</span>
             </div>
         </aside>
 

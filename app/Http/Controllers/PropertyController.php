@@ -157,12 +157,24 @@ class PropertyController extends Controller
             $assetIds = $property->assets()->withoutGlobalScope($scope)->withTrashed()->pluck('id');
 
             if ($assetIds->isNotEmpty()) {
-                // Delete attachment files from disk
+                // Delete attachment files from public disk
                 $attachments = \App\Models\Attachment::whereIn('asset_id', $assetIds)->get();
                 foreach ($attachments as $att) {
-                    \Illuminate\Support\Facades\Storage::disk('public')->delete($att->path);
+                    if ($att->path) {
+                        \Illuminate\Support\Facades\Storage::disk('public')->delete($att->path);
+                    }
                 }
                 \App\Models\Attachment::whereIn('asset_id', $assetIds)->delete();
+
+                // Delete additional asset document files from private local disk
+                $documentPaths = \App\Models\AssetDocument::whereIn('asset_id', $assetIds)->pluck('path');
+                foreach ($documentPaths as $docPath) {
+                    if ($docPath) {
+                        \Illuminate\Support\Facades\Storage::disk('local')->delete($docPath);
+                    }
+                }
+                \App\Models\AssetDocument::whereIn('asset_id', $assetIds)->delete();
+
                 \App\Models\AssetHistory::whereIn('asset_id', $assetIds)->delete();
             }
 

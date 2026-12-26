@@ -20,11 +20,13 @@ class Asset extends Model
         'category_id',
         'department_id',
         'location',
+        'service_type',
         'status',
         'serial_number',
         'model',
         'purchase_date',
         'warranty_date',
+        'eol_date',
         'purchase_cost',
         'vendor',
         'desc',
@@ -43,6 +45,7 @@ class Asset extends Model
         return [
             'purchase_date' => 'date',
             'warranty_date' => 'date',
+            'eol_date' => 'date',
         ];
     }
 
@@ -50,12 +53,18 @@ class Asset extends Model
     {
         static::deleting(function ($asset) {
             if ($asset->isForceDeleting()) {
-                $attachment = $asset->attachments()->first();
-                if ($attachment) {
-                    if (\Storage::disk('public')->exists($attachment->path)) {
+                foreach ($asset->attachments()->get() as $attachment) {
+                    if ($attachment->path && \Storage::disk('public')->exists($attachment->path)) {
                         \Storage::disk('public')->delete($attachment->path);
                     }
                     $attachment->delete();
+                }
+
+                foreach ($asset->documents()->get() as $document) {
+                    if ($document->path && \Storage::disk('local')->exists($document->path)) {
+                        \Storage::disk('local')->delete($document->path);
+                    }
+                    $document->delete();
                 }
             }
         });
@@ -74,6 +83,11 @@ class Asset extends Model
     public function attachments()
     {
         return $this->hasOne(Attachment::class);
+    }
+
+    public function documents()
+    {
+        return $this->hasMany(AssetDocument::class)->latest();
     }
 
     public function editorUser()

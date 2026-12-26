@@ -198,15 +198,30 @@
 
                         <div class="max-h-96 w-96 overflow-y-auto" @click.stop>
                             @forelse (auth()->user()->notifications as $notification)
-                                <div
-                                    class="px-4 py-3 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 {{ $notification->read_at ? 'opacity-75' : 'bg-accent/5 dark:bg-accent/10' }}">
-                                    <div class="text-sm text-gray-800 dark:text-gray-200 font-medium">
-                                        {{ $notification->data['message'] ?? 'Notification' }}
+                                @php
+                                    $notifUrl = $notification->data['url'] ?? null;
+                                    $notifClass = 'block px-4 py-3 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition '
+                                        . ($notification->read_at ? 'opacity-75' : 'bg-accent/5 dark:bg-accent/10');
+                                @endphp
+                                @if (!empty($notifUrl))
+                                    <a href="{{ $notifUrl }}" class="{{ $notifClass }}">
+                                        <div class="text-sm text-gray-800 dark:text-gray-200 font-medium">
+                                            {{ $notification->data['message'] ?? 'Notification' }}
+                                        </div>
+                                        <div class="text-xs text-gray-400 mt-1 flex justify-between">
+                                            <span>{{ $notification->created_at->diffForHumans() }}</span>
+                                        </div>
+                                    </a>
+                                @else
+                                    <div class="{{ $notifClass }}">
+                                        <div class="text-sm text-gray-800 dark:text-gray-200 font-medium">
+                                            {{ $notification->data['message'] ?? 'Notification' }}
+                                        </div>
+                                        <div class="text-xs text-gray-400 mt-1 flex justify-between">
+                                            <span>{{ $notification->created_at->diffForHumans() }}</span>
+                                        </div>
                                     </div>
-                                    <div class="text-xs text-gray-400 mt-1 flex justify-between">
-                                        <span>{{ $notification->created_at->diffForHumans() }}</span>
-                                    </div>
-                                </div>
+                                @endif
                             @empty
                                 <div class="px-4 py-8 text-sm text-gray-500 dark:text-gray-400 text-center">
                                     {{ __('messages.no_notifications_found') }}
@@ -410,6 +425,12 @@
 </nav>
 
 <!-- Notification Settings Modal -->
+@php
+    $notifUser = auth()->user();
+    $canNotifyAllProperties = $notifUser->isSuperAdmin()
+        || $notifUser->isRole('admin')
+        || $notifUser->hasExecutiveOversight();
+@endphp
 <x-modal name="notification-settings" focusable x-cloak>
     <div class="p-6">
         <h2 class="text-lg font-medium text-gray-900 dark:text-gray-100 mb-4">
@@ -420,43 +441,99 @@
             @csrf
             @method('patch')
             <div
-                x-data="{ allProp: {{ auth()->user()->notify_all_properties ? 'true' : 'false' }}, dept: {{ auth()->user()->notify_department ? 'true' : 'false' }} }">
-                <!-- All Properties -->
-                <div class="flex items-start gap-3">
+                x-data="{
+                    canAllProp: {{ $canNotifyAllProperties ? 'true' : 'false' }},
+                    notifyAllProperties: {{ $canNotifyAllProperties && $notifUser->notify_all_properties ? 'true' : 'false' }},
+                    notifyDepartment: {{ $notifUser->notify_department ? 'true' : 'false' }},
+                    notifyEmail: {{ $notifUser->notify_email ? 'true' : 'false' }},
+                    notifyEol: {{ $notifUser->notify_eol ? 'true' : 'false' }},
+                    eolReminderDays: {{ (int) ($notifUser->eol_reminder_days ?? 30) }},
+                    get hasScope() {
+                        return this.notifyDepartment || (this.canAllProp && this.notifyAllProperties);
+                    }
+                }"
+                x-effect="if (!hasScope) { notifyEmail = false; notifyEol = false; }">
+
+                <!-- All Properties (only for Super Admin, Admin, or Executive Oversight) -->
+                @if ($canNotifyAllProperties)
+                    <div class="flex items-start gap-3">
+                        <input type="hidden" name="notify_all_properties" value="0">
+                        <input type="checkbox" id="modal_notify_all_properties" name="notify_all_properties" value="1"
+                            x-model="notifyAllProperties"
+                            class="mt-1 rounded border-gray-300 text-accent focus:ring-accent dark:bg-gray-900/50 dark:border-gray-700">
+                        <label for="modal_notify_all_properties"
+                            class="text-sm font-medium text-gray-700 dark:text-gray-300 leading-tight">
+                            {{ __('messages.all_properties_notifications') }}
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 font-normal">
+                                {{ __('messages.receive_events_across_all_managed') }}
+                            </p>
+                        </label>
+                    </div>
+                @else
                     <input type="hidden" name="notify_all_properties" value="0">
-                    <input type="checkbox" id="modal_notify_all_properties" name="notify_all_properties" value="1"
-                        x-model="allProp"
-                        class="mt-1 rounded border-gray-300 text-accent focus:ring-accent dark:bg-gray-900/50 dark:border-gray-700">
-                    <label for="modal_notify_all_properties"
-                        class="text-sm font-medium text-gray-700 dark:text-gray-300 leading-tight">
-                        {{ __('messages.all_properties_notifications') }}
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 font-normal">
-                            {{ __('messages.receive_events_across_all_managed') }}
-                        </p>
-                    </label>
-                </div>
+                @endif
+
                 <!-- Department Notifications -->
-                <div class="flex items-start gap-3 mt-4">
+                <div class="flex items-start gap-3 {{ $canNotifyAllProperties ? 'mt-4' : '' }}">
                     <input type="hidden" name="notify_department" value="0">
                     <input type="checkbox" id="modal_notify_department" name="notify_department" value="1"
-                        x-model="dept" x-bind:disabled="allProp"
+                        x-model="notifyDepartment" x-bind:disabled="canAllProp && notifyAllProperties"
                         class="mt-1 rounded border-gray-300 text-accent focus:ring-accent dark:bg-gray-900/50 dark:border-gray-700 disabled:opacity-50">
                     <label for="modal_notify_department"
                         class="text-sm font-medium text-gray-700 dark:text-gray-300 leading-tight"
-                        :class="allProp ? 'opacity-50' : ''">
+                        :class="(canAllProp && notifyAllProperties) ? 'opacity-50' : ''">
                         {{ __('messages.department_notifications') }}
                         <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 font-normal">
                             {{ __('messages.receive_updates_for_assets_belonging_strictly_to_y') }}
                         </p>
                     </label>
                 </div>
+
+                <!-- Scope Prerequisite Notice -->
+                <div x-show="!hasScope" x-cloak
+                    class="mt-4 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700/60 text-xs text-amber-800 dark:text-amber-200">
+                    {{ __('messages.notification_scope_required_hint') }}
+                </div>
+
+                <!-- EOL Reminder Notifications -->
+                <div class="flex items-start gap-3 mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+                    <input type="hidden" name="notify_eol" value="0">
+                    <input type="checkbox" id="modal_notify_eol" name="notify_eol" value="1"
+                        x-model="notifyEol" x-bind:disabled="!hasScope"
+                        class="mt-1 rounded border-gray-300 text-accent focus:ring-accent dark:bg-gray-900/50 dark:border-gray-700 disabled:opacity-50">
+                    <label for="modal_notify_eol"
+                        class="text-sm font-medium text-gray-700 dark:text-gray-300 leading-tight"
+                        :class="!hasScope ? 'opacity-50' : ''">
+                        {{ __('messages.eol_notifications') }}
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 font-normal">
+                            {{ __('messages.eol_notifications_desc') }}
+                        </p>
+                    </label>
+                </div>
+                <!-- Days Before EOL -->
+                <div class="flex flex-col gap-1.5 mt-3 pl-7" x-show="hasScope && notifyEol" x-cloak>
+                    <label for="modal_eol_reminder_days" class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                        {{ __('messages.eol_reminder_days') }}
+                    </label>
+                    <input type="number" id="modal_eol_reminder_days" name="eol_reminder_days"
+                        min="1" max="365" step="1"
+                        x-model.number="eolReminderDays"
+                        x-bind:disabled="!(hasScope && notifyEol)"
+                        class="block w-full sm:w-32 text-sm rounded-md shadow-sm border-gray-300 dark:bg-gray-900/50 dark:border-gray-700 dark:text-gray-100 focus:ring-accent focus:border-accent disabled:opacity-50">
+                    <p class="text-xs text-gray-500 dark:text-gray-400">
+                        {{ __('messages.eol_reminder_days_hint') }}
+                    </p>
+                </div>
+
                 <!-- Email Digest -->
                 <div class="flex items-start gap-3 mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
                     <input type="hidden" name="notify_email" value="0">
-                    <input type="checkbox" id="modal_notify_email" name="notify_email" value="1" {{ auth()->user()->notify_email ? 'checked' : '' }}
-                        class="mt-1 rounded border-gray-300 text-accent focus:ring-accent dark:bg-gray-900/50 dark:border-gray-700">
+                    <input type="checkbox" id="modal_notify_email" name="notify_email" value="1"
+                        x-model="notifyEmail" x-bind:disabled="!hasScope"
+                        class="mt-1 rounded border-gray-300 text-accent focus:ring-accent dark:bg-gray-900/50 dark:border-gray-700 disabled:opacity-50">
                     <label for="modal_notify_email"
-                        class="text-sm font-medium text-gray-700 dark:text-gray-300 leading-tight">
+                        class="text-sm font-medium text-gray-700 dark:text-gray-300 leading-tight"
+                        :class="!hasScope ? 'opacity-50' : ''">
                         {{ __('messages.email_notifications') }}
                         <p class="text-xs text-gray-500 dark:text-gray-400 mt-1 font-normal">
                             {{ __('messages.deliver_these_alerts_to_your_primary_inbox') }}
@@ -464,19 +541,20 @@
                     </label>
                 </div>
                 <!-- Delivery Frequency -->
-                <div class="flex flex-col gap-2 mt-4 pl-7">
+                <div class="flex flex-col gap-2 mt-4 pl-7" :class="(!hasScope || !notifyEmail) ? 'opacity-50' : ''">
                     <label for="modal_email_frequency" class="text-sm font-medium text-gray-700 dark:text-gray-300">
                         {{ __('messages.email_delivery_frequency') }}
                     </label>
                     <select id="modal_email_frequency" name="email_frequency"
-                        class="block w-full sm:w-64 text-sm rounded-md shadow-sm border-gray-300 dark:bg-gray-900/50 dark:border-gray-700 dark:text-gray-100 focus:ring-accent focus:border-accent">
-                        <option value="immediate" {{ auth()->user()->email_frequency === 'immediate' ? 'selected' : '' }}>
+                        x-bind:disabled="!hasScope || !notifyEmail"
+                        class="block w-full sm:w-64 text-sm rounded-md shadow-sm border-gray-300 dark:bg-gray-900/50 dark:border-gray-700 dark:text-gray-100 focus:ring-accent focus:border-accent disabled:opacity-50">
+                        <option value="immediate" {{ $notifUser->email_frequency === 'immediate' ? 'selected' : '' }}>
                             {{ __('messages.immediate_real_time') }}
                         </option>
-                        <option value="hourly" {{ auth()->user()->email_frequency === 'hourly' ? 'selected' : '' }}>
+                        <option value="hourly" {{ $notifUser->email_frequency === 'hourly' ? 'selected' : '' }}>
                             {{ __('messages.hourly_summary') }}
                         </option>
-                        <option value="daily" {{ auth()->user()->email_frequency === 'daily' ? 'selected' : '' }}>
+                        <option value="daily" {{ $notifUser->email_frequency === 'daily' ? 'selected' : '' }}>
                             {{ __('messages.daily_summary_digest') }}
                         </option>
                     </select>

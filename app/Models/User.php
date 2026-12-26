@@ -31,6 +31,24 @@ class User extends Authenticatable
         'notify_all_properties',
         'notify_email',
         'email_frequency',
+        'notify_eol',
+        'eol_reminder_days',
+    ];
+
+    /**
+     * Default values matching database column defaults so newly created
+     * in-memory models satisfy Model::shouldBeStrict() without lazy reload.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'is_super_admin' => false,
+        'notify_department' => true,
+        'notify_all_properties' => false,
+        'notify_email' => false,
+        'email_frequency' => 'immediate',
+        'notify_eol' => false,
+        'eol_reminder_days' => 30,
     ];
 
     /**
@@ -57,6 +75,8 @@ class User extends Authenticatable
             'notify_department' => 'boolean',
             'notify_all_properties' => 'boolean',
             'notify_email' => 'boolean',
+            'notify_eol' => 'boolean',
+            'eol_reminder_days' => 'integer',
         ];
     }
 

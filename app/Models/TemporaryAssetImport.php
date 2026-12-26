@@ -26,14 +26,18 @@ class TemporaryAssetImport extends Model
         'name',
         'category_id',
         'department_id',
+        'location',
+        'service_type',
         'status',
         'model',
         'serial_number',
         'purchase_date',
+        'eol_date',
         'purchase_cost',
         'remarks',
         '_category_hint',
         '_department_hint',
+        '_coercion_notes',
         'is_invalid',
     ];
 

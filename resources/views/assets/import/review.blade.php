@@ -197,10 +197,12 @@
                                 </x-datagrid.th>
 
                                 <x-datagrid.th :label="__('messages.locations') ?? 'Location'" field="location" bulk-type="text" bulk-width="w-32" />
+                                <x-datagrid.th :label="__('assets.service_type')" field="service_type" bulk-type="text" bulk-width="w-32" />
                                 <x-datagrid.th :label="__('assets.status')" field="status" bulk-type="select" bulk-options="statuses" bulk-width="w-32" />
                                 <x-datagrid.th :label="__('assets.model_brand')" field="model" bulk-type="text" bulk-width="w-32" />
                                 <x-datagrid.th :label="__('assets.serial_number')" field="serial_number" bulk-type="text" bulk-width="w-32" />
                                 <x-datagrid.th :label="__('assets.purchase_date')" field="purchase_date" bulk-type="date" bulk-width="w-36" />
+                                <x-datagrid.th :label="__('assets.eol_date')" field="eol_date" bulk-type="date" bulk-width="w-36" />
                                 <x-datagrid.th :label="__('assets.purchase_cost')" field="purchase_cost" bulk-type="number" bulk-width="w-28" />
                                 <x-datagrid.th :label="__('assets.remarks')" field="remarks" bulk-type="text" bulk-width="w-40" />
                             </x-slot:head>
@@ -236,7 +238,15 @@
                                                         <x-slot:content>
                                                             <p class="font-semibold mb-1">{{ __('assets.coercion_row_warning') }}</p>
                                                             @foreach ($coercionNotes[$item['id']] as $field => $rawValue)
-                                                                <p>{{ __('assets.coercion_note_' . ($field === 'purchase_date' ? 'date' : 'cost'), ['value' => $rawValue]) }}</p>
+                                                                @php
+                                                                    $noteKey = match ($field) {
+                                                                        'purchase_date' => 'assets.coercion_note_date',
+                                                                        'eol_date'      => 'assets.coercion_note_eol_date',
+                                                                        'purchase_cost' => 'assets.coercion_note_cost',
+                                                                        default         => 'assets.coercion_note_cost',
+                                                                    };
+                                                                @endphp
+                                                                <p>{{ __($noteKey, ['value' => $rawValue]) }}</p>
                                                             @endforeach
                                                         </x-slot:content>
                                                     </x-tooltip>
@@ -318,6 +328,15 @@
                                                        class="block w-32 border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-accent focus:border-accent text-xs dark:bg-gray-900/50 dark:text-white" />
                                             </td>
 
+                                            {{-- Service Type --}}
+                                            <td class="px-2 py-2.5 whitespace-nowrap">
+                                                <input type="text"
+                                                       name="assets[{{ $rowKey }}][service_type]"
+                                                       value="{{ old('assets.'.$rowKey.'.service_type', $item['service_type'] ?? '') }}"
+                                                       @input.debounce.500ms="autoSave('service_type', $event.target.value, $data)"
+                                                       class="block w-32 border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-accent focus:border-accent text-xs dark:bg-gray-900/50 dark:text-white" />
+                                            </td>
+
                                             {{-- Status --}}
                                             <td class="px-2 py-2.5 whitespace-nowrap">
                                                 <select name="assets[{{ $rowKey }}][status]"
@@ -357,6 +376,15 @@
                                                        class="block w-36 border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-accent focus:border-accent text-xs dark:bg-gray-900/50 dark:text-white" />
                                             </td>
 
+                                            {{-- EOL Date --}}
+                                            <td class="px-2 py-2.5 whitespace-nowrap">
+                                                <input type="date"
+                                                       name="assets[{{ $rowKey }}][eol_date]"
+                                                       value="{{ old('assets.'.$rowKey.'.eol_date', $item['eol_date'] ?? '') }}"
+                                                       @change="autoSave('eol_date', $event.target.value, $data)"
+                                                       class="block w-36 border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:ring-accent focus:border-accent text-xs dark:bg-gray-900/50 dark:text-white" />
+                                            </td>
+
                                             {{-- Purchase Cost --}}
                                             <td class="px-2 py-2.5 whitespace-nowrap">
                                                 <input type="number"
@@ -379,7 +407,7 @@
                                         </x-datagrid.row>
                                     @empty
                                         <tr>
-                                            <td colspan="12" class="px-3 py-12 text-center text-sm text-gray-500 dark:text-gray-400">
+                                            <td colspan="14" class="px-3 py-12 text-center text-sm text-gray-500 dark:text-gray-400">
                                                 {{ __('assets.no_data_extracted') }}
                                             </td>
                                         </tr>

@@ -19,10 +19,11 @@ use ZipArchive;
  * to import into any tenant context — the restore service re-injects it.
  *
  * Zip structure:
- *   manifest.json                  — metadata / schema version
- *   data.json                      — all model data (no property_id)
- *   media/branding/{filename}      — logo & background image
- *   media/attachments/{filename}   — asset attachment files
+ *   manifest.json                               — metadata / schema version
+ *   data.json                                   — all model data (no property_id)
+ *   media/branding/{filename}                   — logo & background image (public disk)
+ *   media/attachments/{filename}                — asset primary photo (public disk)
+ *   private-media/asset-documents/.../{file}    — asset additional documents (local private disk)
  */
 class TenantBackupService
 {
@@ -169,7 +170,7 @@ class TenantBackupService
         return Asset::withoutGlobalScope(PropertyScope::class)
             ->withTrashed()
             ->where('property_id', $this->property->id)
-            ->with(['attachments', 'histories', 'category', 'department'])
+            ->with(['attachments', 'documents', 'histories', 'category', 'department'])
             ->get()
             ->map(function (Asset $asset): array {
                 // Base row — strip numeric id, property_id, numeric FK columns,
@@ -177,7 +178,7 @@ class TenantBackupService
                 $row = $this->omit(
                     $asset->toArray(),
                     ['id', 'property_id', 'category_id', 'department_id', 'editor',
-                        'attachments', 'histories', 'category', 'department']
+                        'attachments', 'documents', 'histories', 'category', 'department']
                 );
 
                 // UUID-based relation references (portable across tenants)
@@ -188,6 +189,12 @@ class TenantBackupService
                 $row['attachment'] = $asset->attachments instanceof \App\Models\Attachment
                     ? $this->omit($asset->attachments->toArray(), ['id', 'asset_id'])
                     : null;
+
+                // Additional documents (hasMany → collection, private local disk)
+                $row['documents'] = $asset->documents
+                    ->map(fn ($doc) => $this->omit($doc->toArray(), ['id', 'asset_id', 'property_id', 'uploaded_by']))
+                    ->values()
+                    ->toArray();
 
                 // Histories (hasMany → collection)
                 $row['histories'] = $asset->histories
@@ -214,23 +221,33 @@ class TenantBackupService
      */
     private function bundleMediaFiles(ZipArchive $zip, array $data): void
     {
-        $disk = Storage::disk('public');
+        $publicDisk = Storage::disk('public');
+        $localDisk = Storage::disk('local');
 
-        // ── Property branding images ─────────────────────────────────────────
+        // ── Property branding images (public disk → media/) ──────────────────
         foreach (['logo_path', 'background_image_path'] as $field) {
             $storedPath = $data['property'][$field] ?? null;
 
-            if (is_string($storedPath) && $storedPath !== '' && $disk->exists($storedPath)) {
-                $zip->addFile($disk->path($storedPath), "media/{$storedPath}");
+            if (is_string($storedPath) && $storedPath !== '' && $publicDisk->exists($storedPath)) {
+                $zip->addFile($publicDisk->path($storedPath), "media/{$storedPath}");
             }
         }
 
-        // ── Asset attachment files ───────────────────────────────────────────
+        // ── Asset primary photo (public disk → media/) ───────────────────────
         foreach ($data['assets'] as $assetRow) {
             $attachPath = $assetRow['attachment']['path'] ?? null;
 
-            if (is_string($attachPath) && $attachPath !== '' && $disk->exists($attachPath)) {
-                $zip->addFile($disk->path($attachPath), "media/{$attachPath}");
+            if (is_string($attachPath) && $attachPath !== '' && $publicDisk->exists($attachPath)) {
+                $zip->addFile($publicDisk->path($attachPath), "media/{$attachPath}");
+            }
+
+            // ── Asset additional documents (private local disk → private-media/) ─
+            foreach ($assetRow['documents'] ?? [] as $doc) {
+                $docPath = $doc['path'] ?? null;
+
+                if (is_string($docPath) && $docPath !== '' && $localDisk->exists($docPath)) {
+                    $zip->addFile($localDisk->path($docPath), "private-media/{$docPath}");
+                }
             }
         }
     }

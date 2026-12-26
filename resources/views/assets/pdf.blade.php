@@ -4,16 +4,18 @@
     <meta charset="utf-8">
     <title>Assets Export - {{ $propertyName }}</title>
     <style>
-        body { font-family: Helvetica, Arial, sans-serif; font-size: 10px; margin: 0; padding: 0; color: #333; }
-        .header { margin-bottom: 15px; border-bottom: 2px solid #ccc; padding-bottom: 10px; }
-        .title { font-size: 16px; font-weight: bold; margin: 0 0 5px 0; }
-        .info { font-size: 12px; margin: 0 0 5px 0; }
-        .filters { font-size: 11px; color: #555; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { border: 1px solid #ddd; padding: 6px; text-align: left; }
+        @page { margin: 12px 14px 28px 14px; }
+        body { font-family: Helvetica, Arial, sans-serif; font-size: 8px; margin: 0; padding: 0; color: #333; }
+        .header { margin-bottom: 10px; border-bottom: 2px solid #ccc; padding-bottom: 6px; }
+        .title { font-size: 14px; font-weight: bold; margin: 0 0 4px 0; }
+        .info { font-size: 10px; margin: 0 0 3px 0; }
+        .filters { font-size: 9px; color: #555; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; table-layout: fixed; }
+        th, td { border: 1px solid #ddd; padding: 3px 4px; text-align: left; vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; }
         th { background-color: #f8f9fa; font-weight: bold; color: #333; }
         tr:nth-child(even) { background-color: #fdfdfd; }
-        .footer { position: fixed; bottom: -20px; left: 0px; right: 0px; height: 30px; font-size: 9px; color: #888; text-align: center; }
+        .eol-overdue { background-color: #fee2e2; color: #991b1b; font-weight: bold; }
+        .footer { position: fixed; bottom: -18px; left: 0px; right: 0px; height: 20px; font-size: 8px; color: #888; text-align: center; }
         .page-number:after { content: counter(page); }
     </style>
 </head>
@@ -40,36 +42,43 @@
     <table>
         <thead>
             <tr>
-                <th>No.</th>
-                <th>Tag</th>
-                <th>Name</th>
-                <th>Category</th>
-                <th>Department</th>
-                <th>Location</th>
-                <th>Status</th>
-                <th>Serial Number</th>
-                <th>Model</th>
-                <th>Purchase<br>Date</th>
-                <th>Warranty<br>Date</th>
-                <th>Vendor</th>
-                <th>Remarks</th>
+                <th style="width: 3%;">No.</th>
+                <th style="width: 7%;">Tag</th>
+                <th style="width: 11%;">Name</th>
+                <th style="width: 7%;">Category</th>
+                <th style="width: 7%;">Department</th>
+                <th style="width: 7%;">Location</th>
+                <th style="width: 7%;">Service<br>Type</th>
+                <th style="width: 6%;">Status</th>
+                <th style="width: 7%;">Serial<br>Number</th>
+                <th style="width: 6%;">Model</th>
+                <th style="width: 6%;">Purchase<br>Date</th>
+                <th style="width: 6%;">Warranty<br>Date</th>
+                <th style="width: 6%;">EOL<br>Date</th>
+                <th style="width: 6%;">Vendor</th>
+                <th style="width: 8%;">Remarks</th>
             </tr>
         </thead>
         <tbody>
             @foreach($assets as $index => $asset)
+            @php
+                $isEolOverdue = $asset->eol_date && $asset->eol_date->lt(today());
+            @endphp
             <tr>
-                <td style="width: 20px;">{{ $index + 1 }}</td>
-                <td style="width: 60px;">{{ $asset->tag }}</td>
-                <td style="width: 120px;">{{ $asset->name }}</td>
-                <td style="width: 70px;">{{ $asset->category?->name ?? 'N/A' }}</td>
-                <td style="width: 70px;">{{ $asset->department?->name ?? 'N/A' }}</td>
-                <td style="width: 70px;">{{ $asset->location ?: '-' }}</td>
-                <td style="width: 60px;">{{ str_replace('_', ' ', ucfirst($asset->status)) }}</td>
-                <td style="width: 70px;">{{ $asset->serial_number }}</td>
-                <td style="width: 70px;">{{ $asset->model }}</td>
-                <td style="width: 60px;">{{ $asset->purchase_date ? $asset->purchase_date->format('Y-m-d') : 'N/A' }}</td>
-                <td style="width: 60px;">{{ $asset->warranty_date ? $asset->warranty_date->format('Y-m-d') : 'N/A' }}</td>
-                <td style="width: 80px;">{{ $asset->vendor }}</td>
+                <td>{{ $index + 1 }}</td>
+                <td>{{ $asset->tag }}</td>
+                <td>{{ $asset->name }}</td>
+                <td>{{ $asset->category?->name ?? 'N/A' }}</td>
+                <td>{{ $asset->department?->name ?? 'N/A' }}</td>
+                <td>{{ $asset->location ?: '-' }}</td>
+                <td>{{ $asset->service_type ?: '-' }}</td>
+                <td>{{ str_replace('_', ' ', ucfirst($asset->status)) }}</td>
+                <td>{{ $asset->serial_number }}</td>
+                <td>{{ $asset->model }}</td>
+                <td>{{ $asset->purchase_date ? $asset->purchase_date->format('Y-m-d') : 'N/A' }}</td>
+                <td>{{ $asset->warranty_date ? $asset->warranty_date->format('Y-m-d') : 'N/A' }}</td>
+                <td @if($isEolOverdue) class="eol-overdue" @endif>{{ $asset->eol_date ? $asset->eol_date->format('Y-m-d') : 'N/A' }}</td>
+                <td>{{ $asset->vendor }}</td>
                 <td>{{ $asset->remarks }}</td>
             </tr>
             @endforeach

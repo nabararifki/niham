@@ -21,161 +21,162 @@
 
     <div class="py-6">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 px-2">
-            <!-- Filter Toggle & Panel -->
             @php
-                $activeFilters = collect(['category', 'department', 'status', 'sort', 'search'])
+                $activeFilters = collect(['category', 'department', 'service_type', 'eol_status', 'status', 'sort', 'search'])
                     ->filter(fn($f) => request($f))->count();
-            @endphp
-            <div x-data="{ filtersOpen: {{ $activeFilters > 0 ? 'true' : 'false' }} }" class="mb-4">
-                <!-- Toggle Button -->
-                <div class="flex items-center gap-2">
-                    <button
-                        @click="filtersOpen = !filtersOpen"
-                        type="button"
-                        class="inline-flex items-center gap-2 px-4 py-2 bg-white/90 dark:bg-gray-800/90 backdrop-blur-md border border-gray-200/50 dark:border-gray-700/50 shadow-sm text-sm font-medium text-gray-700 dark:text-gray-100 transition rounded-xl"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
-                        </svg>
-                        <span>{{ __('messages.filters') }}</span>
-                        @if($activeFilters > 0)
-                            <span class="inline-flex items-center justify-center w-5 h-5 text-xs font-bold text-white bg-accent rounded-full">{{ $activeFilters }}</span>
-                        @endif
-                        <svg class="w-4 h-4 transition-transform duration-200" :class="filtersOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-                        </svg>
-                    </button>
-
-                    @if($activeFilters > 0)
-                        <a href="{{ route('assets.index') }}" class="text-sm text-gray-500 hover:text-gray-700 underline">{{ __('messages.clear_all') }}</a>
-                    @endif
-                </div>
-
-                <!-- Collapsible Filter Panel -->
-                <div
-                    x-show="filtersOpen"
-                    x-collapse
-                    x-cloak
-                >
-                    <form id="filter-form" method="GET" action="{{ route('assets.index') }}" class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-xl border border-gray-200/50 dark:border-gray-700/50 shadow-sm p-4 sm:p-5 mt-3">
-                        <input type="hidden" name="format" id="export-format" value="">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                            <!-- Category -->
-                            <div>
-                                <label for="category" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.category') }}</label>
-                                <select name="category" id="category" class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100">
-                                    <option value="">{{ __('messages.all') }}</option>
-                                    @foreach ($categories as $category)
-                                        <option value="{{ $category->id }}" {{ request('category') == $category->id ? 'selected' : '' }}>
-                                            {{ $category->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <!-- Department -->
-                            @if (Auth::user()->hasExecutiveOversight() || Auth::user()->isRole('admin') || Auth::user()->isSuperAdmin())
-                                <div>
-                                    <label for="department" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.department') }}</label>
-                                    <select name="department" id="department" class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100">
-                                        <option value="">{{ __('messages.all') }}</option>
-                                        @foreach ($departments as $department)
-                                            <option value="{{ $department->id }}" {{ request('department') == $department->id ? 'selected' : '' }}>
-                                                {{ $department->name }}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                            @endif
-
-                            <!-- Status -->
-                            <div>
-                                <label for="status" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.status') }}</label>
-                                <select name="status" id="status" class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100">
-                                    <option value="">{{ __('messages.all') }}</option>
-                                    <option value="in_service" {{ request('status') == 'in_service' ? 'selected' : '' }}>{{ __('messages.in_service') }}</option>
-                                    <option value="out_of_service" {{ request('status') == 'out_of_service' ? 'selected' : '' }}>{{ __('messages.out_of_service') }}</option>
-                                    <option value="disposed" {{ request('status') == 'disposed' ? 'selected' : '' }}>{{ __('messages.disposed') }}</option>
-                                </select>
-                            </div>
-
-                            <!-- Sort -->
-                            <div>
-                                <label for="sort" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.sort_by') }}</label>
-                                <select name="sort" id="sort" class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100">
-                                    <option value="name" {{ request('sort') == 'name' ? 'selected' : '' }}>{{ __('messages.name') }}</option>
-                                    <option value="tag" {{ request('sort') == 'tag' ? 'selected' : '' }}>{{ __('messages.tag') }}</option>
-                                    <option value="status" {{ request('sort') == 'status' ? 'selected' : '' }}>{{ __('messages.status') }}</option>
-                                </select>
-                            </div>
-
-                            <!-- Search -->
-                            <div>
-                                <label for="search" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.search') }}</label>
-                                <input type="text" name="search" id="search" value="{{ request('search') }}" placeholder="{{ __('messages.search_placeholder') }}"
-                                    class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100" />
-                            </div>
-                        </div>
-
-                        <!-- Action buttons -->
-                        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mt-4 pt-3 border-t border-gray-200/50">
-                            <button type="submit"
-                                class="w-full sm:w-auto justify-center inline-flex items-center px-4 py-2 bg-accent border border-transparent rounded-lg
-                                    font-semibold text-xs text-white uppercase tracking-widest hover:opacity-90
-                                    focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 transition">
-                                <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                                </svg>
-                                {{ __('messages.apply') }}
-                            </button>
-
-                                <x-modal-export route="{{ route('assets.export') }}" />
-                        </div>
-                    </form>
-                </div>
-            </div>
-
-            <!-- Table -->
-            @php
-                $canUpdateAssets = Auth::user()->can('update', App\Models\Asset::class);
                 $canDeleteAssets = Auth::user()->can('delete', App\Models\Asset::class);
-                $canBulkManageAssets = $canUpdateAssets || $canDeleteAssets;
-                $assetStatusOptions = [
-                    ['id' => 'in_service', 'name' => __('messages.in_service')],
-                    ['id' => 'out_of_service', 'name' => __('messages.out_of_service')],
-                    ['id' => 'disposed', 'name' => __('messages.disposed')],
-                ];
-                $emptyAssetColspan = 8 + (Auth::user()->isSuperAdmin() ? 1 : 0);
+                $emptyAssetColspan = 10 + (Auth::user()->isSuperAdmin() ? 1 : 0);
             @endphp
 
-            <div class="mt-6">
+            <div x-data="{ filtersOpen: {{ $activeFilters > 0 ? 'true' : 'false' }} }">
                 <x-datagrid
                     :paginator="$assets"
-                    :selectable="$canBulkManageAssets"
-                    :bulk-update-url="$canUpdateAssets ? route('assets.bulk-update') : null"
+                    :selectable="$canDeleteAssets"
                     :bulk-delete-url="$canDeleteAssets ? route('assets.bulk-delete') : null"
                     :can-delete="$canDeleteAssets"
-                    :options="['statuses' => $assetStatusOptions]"
                 >
+                    <x-slot:toolbarLeft>
+                        <button
+                            @click="filtersOpen = !filtersOpen"
+                            type="button"
+                            class="inline-flex items-center gap-2 px-4 py-2 bg-white/90 dark:bg-gray-800/90 backdrop-blur-md border border-gray-200/50 dark:border-gray-700/50 shadow-sm text-sm font-medium text-gray-700 dark:text-gray-100 transition rounded-xl"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
+                            </svg>
+                            <span>{{ __('messages.filters') }}</span>
+                            @if($activeFilters > 0)
+                                <span class="inline-flex items-center justify-center w-5 h-5 text-xs font-bold text-white bg-accent rounded-full">{{ $activeFilters }}</span>
+                            @endif
+                            <svg class="w-4 h-4 transition-transform duration-200" :class="filtersOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+                            </svg>
+                        </button>
+
+                        @if($activeFilters > 0)
+                            <a href="{{ route('assets.index') }}" class="text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 underline">{{ __('messages.clear_all') }}</a>
+                        @endif
+                    </x-slot:toolbarLeft>
+
+                    <x-slot:belowToolbar>
+                        <!-- Collapsible Filter Panel -->
+                        <div
+                            x-show="filtersOpen"
+                            x-collapse
+                            x-cloak
+                        >
+                            <form id="filter-form" method="GET" action="{{ route('assets.index') }}" class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-xl border border-gray-200/50 dark:border-gray-700/50 shadow-sm p-4 sm:p-5 mb-4">
+                                <input type="hidden" name="format" id="export-format" value="">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                                    <!-- Category -->
+                                    <div>
+                                        <label for="category" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.category') }}</label>
+                                        <select name="category" id="category" class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100">
+                                            <option value="">{{ __('messages.all') }}</option>
+                                            @foreach ($categories as $category)
+                                                <option value="{{ $category->id }}" {{ request('category') == $category->id ? 'selected' : '' }}>
+                                                    {{ $category->name }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+
+                                    <!-- Department -->
+                                    @if (Auth::user()->hasExecutiveOversight() || Auth::user()->isRole('admin') || Auth::user()->isSuperAdmin())
+                                        <div>
+                                            <label for="department" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.department') }}</label>
+                                            <select name="department" id="department" class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100">
+                                                <option value="">{{ __('messages.all') }}</option>
+                                                @foreach ($departments as $department)
+                                                    <option value="{{ $department->id }}" {{ request('department') == $department->id ? 'selected' : '' }}>
+                                                        {{ $department->name }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                    @endif
+
+                                    <!-- Status -->
+                                    <div>
+                                        <label for="status" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.status') }}</label>
+                                        <select name="status" id="status" class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100">
+                                            <option value="">{{ __('messages.all') }}</option>
+                                            <option value="in_service" {{ request('status') == 'in_service' ? 'selected' : '' }}>{{ __('messages.in_service') }}</option>
+                                            <option value="out_of_service" {{ request('status') == 'out_of_service' ? 'selected' : '' }}>{{ __('messages.out_of_service') }}</option>
+                                            <option value="disposed" {{ request('status') == 'disposed' ? 'selected' : '' }}>{{ __('messages.disposed') }}</option>
+                                        </select>
+                                    </div>
+
+                                    <!-- Sort -->
+                                    <div>
+                                        <label for="sort" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.sort_by') }}</label>
+                                        <select name="sort" id="sort" class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100">
+                                            <option value="name" {{ request('sort') == 'name' ? 'selected' : '' }}>{{ __('messages.name') }}</option>
+                                            <option value="tag" {{ request('sort') == 'tag' ? 'selected' : '' }}>{{ __('messages.tag') }}</option>
+                                            <option value="status" {{ request('sort') == 'status' ? 'selected' : '' }}>{{ __('messages.status') }}</option>
+                                        </select>
+                                    </div>
+
+                                    <!-- Service Type -->
+                                    <div>
+                                        <label for="service_type" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.service_type') }}</label>
+                                        <select name="service_type" id="service_type" class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100">
+                                            <option value="">{{ __('messages.all') }}</option>
+                                            @foreach ($existingServiceTypes as $st)
+                                                <option value="{{ $st }}" {{ request('service_type') == $st ? 'selected' : '' }}>
+                                                    {{ $st }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+
+                                    <!-- EOL Status -->
+                                    <div>
+                                        <label for="eol_status" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.eol_status') }}</label>
+                                        <select name="eol_status" id="eol_status" class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100">
+                                            <option value="">{{ __('messages.all') }}</option>
+                                            <option value="overdue" {{ request('eol_status') == 'overdue' ? 'selected' : '' }}>{{ __('messages.eol_overdue') }}</option>
+                                            <option value="upcoming_30" {{ request('eol_status') == 'upcoming_30' ? 'selected' : '' }}>{{ __('messages.eol_upcoming_30') }}</option>
+                                            @if (request('eol_status') === 'upcoming')
+                                                <option value="upcoming" selected>{{ __('messages.eol_upcoming_days', ['days' => max(1, min(365, (int) request('eol_days', 30)))]) }}</option>
+                                            @endif
+                                        </select>
+                                    </div>
+
+                                    <!-- Search -->
+                                    <div>
+                                        <label for="search" class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{{ __('messages.search') }}</label>
+                                        <input type="text" name="search" id="search" value="{{ request('search') }}" placeholder="{{ __('messages.search_placeholder') }}"
+                                            class="block w-full border-gray-300 dark:border-gray-700 rounded-lg shadow-sm text-sm focus:ring-accent focus:border-accent dark:bg-gray-900/50 dark:text-gray-100" />
+                                    </div>
+                                </div>
+
+                                <!-- Action buttons -->
+                                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mt-4 pt-3 border-t border-gray-200/50">
+                                    <button type="submit"
+                                        class="w-full sm:w-auto justify-center inline-flex items-center px-4 py-2 bg-accent border border-transparent rounded-lg
+                                            font-semibold text-xs text-white uppercase tracking-widest hover:opacity-90
+                                            focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 transition">
+                                        <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                                        </svg>
+                                        {{ __('messages.apply') }}
+                                    </button>
+
+                                    <x-modal-export route="{{ route('assets.export') }}" />
+                                </div>
+                            </form>
+                        </div>
+                    </x-slot:belowToolbar>
                     <x-slot:head>
                         <x-datagrid.th :label="__('messages.tag')" />
                         <x-datagrid.th :label="__('messages.name')" />
                         <x-datagrid.th :label="__('messages.category')" />
                         <x-datagrid.th :label="__('messages.department')" />
-                        <x-datagrid.th
-                            :label="__('messages.locations') ?? 'Location'"
-                            :field="$canUpdateAssets ? 'location' : null"
-                            :bulk-type="$canUpdateAssets ? 'text' : null"
-                            bulk-width="w-36"
-                            :bulk-placeholder="__('messages.select_or_type_a_new_location')"
-                        />
-                        <x-datagrid.th
-                            :label="__('messages.status')"
-                            :field="$canUpdateAssets ? 'status' : null"
-                            :bulk-type="$canUpdateAssets ? 'select' : null"
-                            bulk-options="statuses"
-                            bulk-width="w-32"
-                        />
+                        <x-datagrid.th :label="__('messages.locations') ?? 'Location'" />
+                        <x-datagrid.th :label="__('messages.service_type')" />
+                        <x-datagrid.th :label="__('messages.eol_date')" />
+                        <x-datagrid.th :label="__('messages.status')" />
                         @if(Auth::user()->isSuperAdmin())
                             <x-datagrid.th :label="__('messages.property')" />
                         @endif
@@ -186,7 +187,7 @@
                         <x-datagrid.row
                             :row-id="$a->id"
                             :row-number="$assets->firstItem() + $loop->index"
-                            :selectable="$canBulkManageAssets"
+                            :selectable="$canDeleteAssets"
                         >
                             <td class="px-4 py-2 text-sm text-gray-700 dark:text-gray-200 whitespace-nowrap">{{ $a->tag }}</td>
                             <td class="px-4 py-2 text-sm text-accent font-semibold relative whitespace-nowrap">
@@ -197,6 +198,20 @@
                             <td class="px-4 py-2 text-sm text-gray-700 dark:text-gray-200 whitespace-nowrap">{{ $a->category->name }}</td>
                             <td class="px-4 py-2 text-sm text-gray-700 dark:text-gray-200 whitespace-nowrap">{{ optional($a->department)->name ?? '-' }}</td>
                             <td class="px-4 py-2 text-sm text-gray-700 dark:text-gray-200 whitespace-nowrap">{{ $a->location ?: '-' }}</td>
+                            <td class="px-4 py-2 text-sm text-gray-700 dark:text-gray-200 whitespace-nowrap">{{ $a->service_type ?: '-' }}</td>
+                            <td class="px-4 py-2 text-sm whitespace-nowrap">
+                                @if ($a->eol_date)
+                                    @if ($a->eol_date->lt(today()))
+                                        <span class="inline-flex items-center px-2 py-0.5 text-xs font-semibold rounded-md bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-200">
+                                            {{ $a->eol_date->format('d M Y') }}
+                                        </span>
+                                    @else
+                                        <span class="text-gray-700 dark:text-gray-200">{{ $a->eol_date->format('d M Y') }}</span>
+                                    @endif
+                                @else
+                                    <span class="text-gray-500 dark:text-gray-400">-</span>
+                                @endif
+                            </td>
                             <td class="px-4 py-2 text-sm whitespace-nowrap">
                                 <span class="inline-flex px-2 py-1 text-xs font-semibold rounded-full 
                                     @if ($a->status == 'in_service')

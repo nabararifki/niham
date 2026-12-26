@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AssetController;
+use App\Http\Controllers\AssetDocumentController;
 use App\Http\Controllers\Auth\GoogleLoginController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BulkAssetEntryController;
@@ -45,18 +46,21 @@ Route::middleware('auth')->group(function () {
     // Asset Management
     Route::controller(AssetController::class)->prefix('assets')->name('assets.')->group(function () {
         Route::get('/export', 'export')->name('export');
-        Route::post('/bulk-update', 'bulkUpdate')->name('bulk-update');
         Route::post('/bulk-delete', 'bulkDelete')->name('bulk-delete');
         Route::get('/{asset}/history', 'history')->name('history');
         Route::get('/{asset}/history/export', 'exportHistory')->name('history.export');
-        Route::post('/{asset}/attachments', 'storeAttachment')->name('attachments.store');
-        Route::delete('/attachments/{attachment}', 'destroyAttachment')->name('attachments.destroy');
-        Route::get('/{asset}/attachments/download/all', 'downloadAllAttachments')->name('attachments.download-all');
+    });
+
+    // Asset Additional Documents (Multi-Format, Private Local Disk)
+    Route::controller(AssetDocumentController::class)->prefix('assets')->name('assets.documents.')->group(function () {
+        Route::post('/{asset}/documents', 'store')->name('store');
+        Route::get('/{asset}/documents/{document}/preview', 'preview')->name('preview');
+        Route::get('/{asset}/documents/{document}/download', 'download')->name('download');
+        Route::delete('/{asset}/documents/{document}', 'destroy')->name('destroy');
     });
 
     // User DataGrid Bulk Actions (before Route::resources)
     Route::controller(UserController::class)->prefix('users')->name('users.')->group(function () {
-        Route::post('/bulk-update', 'bulkUpdate')->name('bulk-update');
         Route::post('/bulk-delete', 'bulkDelete')->name('bulk-delete');
     });
 

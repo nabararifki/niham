@@ -2210,7 +2210,7 @@ class SmartImportTest extends TestCase
         $response->assertSee("bulkUpdate('category_id', \$event.target.value)", false);
         $response->assertSee("bulkUpdate('status', \$event.target.value)", false);
         $response->assertSee("bulkUpdate('purchase_date', \$event.target.value)", false);
-        $response->assertSee(route('assets.import.bulk-update-rows', [], false), false);
+        $response->assertSee(str_replace('/', '\\\\\\/', route('assets.import.bulk-update-rows', [], false)), false);
 
         // The Action column and its per-row delete button are gone.
         $response->assertDontSee('>'.__('assets.action').'</th>', false);
@@ -2224,8 +2224,9 @@ class SmartImportTest extends TestCase
         preg_match('/<tr data-row-id.*?<\/tr>/s', $html, $firstRow);
 
         // [\s>] so the opening <thead> tag isn't counted as a cell.
-        $this->assertSame(11, preg_match_all('/<th[\s>]/', $thead[0] ?? ''), 'Expected 11 header cells.');
-        $this->assertSame(11, preg_match_all('/<td[\s>]/', $firstRow[0] ?? ''), 'Body row must match the header.');
+        // 1 selection column + 13 data columns (includes location, service_type, eol_date).
+        $this->assertSame(14, preg_match_all('/<th[\s>]/', $thead[0] ?? ''), 'Expected 14 header cells.');
+        $this->assertSame(14, preg_match_all('/<td[\s>]/', $firstRow[0] ?? ''), 'Body row must match the header.');
     }
 
     /**
@@ -2251,10 +2252,10 @@ class SmartImportTest extends TestCase
         $this->assertStringContainsString('x-cloak', $rowMarkup,
             'The tick must be cloaked or it flashes on every row before Alpine boots.');
 
-        // Exactly one background class per state — no stacking.
-        $this->assertStringContainsString('bg-accent/10 dark:bg-accent/20', $rowMarkup,
+        // Exactly one background class per state — no stacking (matches <x-datagrid.row> solid palette).
+        $this->assertStringContainsString('bg-indigo-100 dark:bg-indigo-900', $rowMarkup,
             'Selected valid rows need their own background, not just a ring.');
-        $this->assertStringContainsString('bg-red-100 dark:bg-red-900/50', $rowMarkup,
+        $this->assertStringContainsString('bg-red-100 dark:bg-red-950', $rowMarkup,
             'A selected invalid row must stay visibly invalid.');
         // Scoped to the <tr> tag alone — the number <td> has its own, unrelated
         // isSelected() binding for the text colour.
@@ -2625,9 +2626,9 @@ class SmartImportTest extends TestCase
 
         $html = $this->get(route('assets.import-review'))->assertStatus(200)->getContent();
 
-        // Driven by the array quick-add pushes into...
-        $this->assertStringContainsString('x-for="option in categories"', $html);
-        $this->assertStringContainsString('x-for="option in departments"', $html);
+        // Driven by the array quick-add pushes into (via <x-datagrid.th> options registry)...
+        $this->assertStringContainsString("x-for=\"option in (options['categories'] || [])\"", $html);
+        $this->assertStringContainsString("x-for=\"option in (options['departments'] || [])\"", $html);
 
         // ...and seeded with what the server knows, so the first render is complete.
         $this->assertSame(

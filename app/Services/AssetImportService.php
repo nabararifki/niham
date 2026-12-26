@@ -22,11 +22,13 @@ class AssetImportService
     private const HEADER_MAP = [
         'tag'           => '/(tag|kode\s*aset|asset\s*tag|kode)/i',
         'name'          => '/(nama|name|nama\s*aset|asset\s*name|deskripsi|description)/i',
+        'service_type'  => '/(jenis\s*jasa|service[\s_-]*type|jenis\s*layanan|tipe\s*layanan|layanan|jasa)/i',
         'category'      => '/(kategori|category|jenis|type|tipe)/i',
         'department'    => '/(departemen|department|dept|bagian|divisi|division)/i',
         'location'      => '/(lokasi|location|ruang|ruangan|room|tempat|area|floor|lantai)/i',
         'status'        => '/(status|kondisi|condition)/i',
         'serial_number' => '/(serial|seri|serial\s*number|no\s*seri|nomor\s*seri|s\/?n)/i',
+        'eol_date'      => '/(end[\s_-]*of[\s_-]*life|tanggal\s*eol|tgl\s*eol|eol[\s_-]*date|\beol\b|akhir\s*masa\s*pakai|masa\s*pakai|umur\s*ekonomis)/i',
         'purchase_date' => '/(tanggal\s*beli|purchase\s*date|tgl\s*beli|date|tanggal)/i',
         'brand'         => '/(merk|merek|brand|pabrikan|manufacturer)/i',
         'model'         => '/(model|tipe|type)/i',
@@ -443,12 +445,14 @@ class AssetImportService
         $dictionary = [
             'tag' => ['tag', 'kodeaset', 'assettag', 'kode', 'nomoraset', 'assetnumber'],
             'name' => ['nama', 'name', 'namaaset', 'assetname', 'deskripsi', 'description', 'namabarang', 'itemname'],
+            'service_type' => ['jenisjasa', 'servicetype', 'jenislayanan', 'tipelayanan', 'layanan', 'jasa'],
             'category_id' => ['kategori', 'category', 'jenis', 'type', 'tipe'],
             'department_id' => ['departemen', 'department', 'dept', 'bagian', 'divisi', 'division'],
             'location' => ['lokasi', 'location', 'ruang', 'ruangan', 'room', 'tempat', 'area', 'lantai', 'floor'],
             'status' => ['status', 'kondisi', 'condition', 'state'],
             'model' => ['model', 'tipe', 'type', 'merk', 'merek', 'brand', 'pabrikan', 'manufacturer'],
             'serial_number' => ['serial', 'seri', 'serialnumber', 'noseri', 'nomorseri', 'sn', 'imei'],
+            'eol_date' => ['eol', 'eoldate', 'endoflife', 'tanggaleol', 'tgleol', 'akhirmasapakai', 'masapakai', 'umurekonomis'],
             'purchase_date' => ['tanggalbeli', 'purchasedate', 'tglbeli', 'date', 'tanggal', 'tahun', 'year'],
             'purchase_cost' => ['harga', 'cost', 'price', 'biaya', 'purchasecost', 'nilai', 'hargabeli', 'nilaiaset'],
             'remarks' => ['keterangan', 'catatan', 'remarks', 'note', 'notes', 'desc', 'description'],
@@ -470,10 +474,12 @@ class AssetImportService
                 'category' => 'category_id',
                 'department' => 'department_id',
                 'location' => 'location',
+                'service_type' => 'service_type',
                 'status' => 'status',
                 'model' => 'model',
                 'serial_number' => 'serial_number',
                 'purchase_date' => 'purchase_date',
+                'eol_date' => 'eol_date',
                 'purchase_cost' => 'purchase_cost',
                 'remarks' => 'remarks',
             ];
@@ -501,6 +507,25 @@ class AssetImportService
                 $dictNormalizedCol = str_replace('_', '', $normalizedCol);
 
                 foreach ($dictionary as $field => $aliases) {
+                    // Guard against fuzzy false positives on ambiguous headers
+                    // (e.g. "Service Status" scoring 0.8685 vs "servicetype", or bare "service" scoring 0.9273).
+                    if ($field === 'service_type' && (
+                        $dictNormalizedCol === 'service'
+                        || str_contains($dictNormalizedCol, 'status')
+                        || str_contains($dictNormalizedCol, 'kondisi')
+                        || str_contains($dictNormalizedCol, 'state')
+                    )) {
+                        continue;
+                    }
+                    if ($field === 'eol_date' && (
+                        str_contains($dictNormalizedCol, 'warranty')
+                        || str_contains($dictNormalizedCol, 'garansi')
+                        || str_contains($dictNormalizedCol, 'expiry')
+                        || str_contains($dictNormalizedCol, 'expired')
+                    )) {
+                        continue;
+                    }
+
                     $cleanField = str_replace('_', '', $field);
                     $score = $this->jaroWinkler($dictNormalizedCol, $cleanField);
                     if ($score > $bestScore) {
@@ -758,10 +783,12 @@ class AssetImportService
             'category_id'      => '', // Will be mapped by user on review page
             'department_id'    => '', // Will be mapped by user on review page
             'location'         => $get('location'),
+            'service_type'     => $get('service_type'),
             'status'           => $this->normalizeStatus($get('status')),
             'model'            => $combined,
             'serial_number'    => $get('serial_number'),
             'purchase_date'    => $get('purchase_date'),
+            'eol_date'         => $get('eol_date'),
             'purchase_cost'    => $get('cost'),
             '_category_hint'   => $get('category'),
             '_department_hint' => $get('department'),

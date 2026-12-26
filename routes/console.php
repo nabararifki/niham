@@ -8,6 +8,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 use Illuminate\Support\Facades\Schedule;
+Schedule::command('app:send-eol-reminders')->dailyAt('07:30')->withoutOverlapping();
 Schedule::command('app:send-email-digests')->hourly();
 Schedule::command('app:clean-abandoned-imports')->hourly();
 

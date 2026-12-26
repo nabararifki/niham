@@ -51,11 +51,39 @@ class ProfileController extends Controller
      */
     public function updateNotifications(Request $request): RedirectResponse
     {
-        $request->user()->update([
-            'notify_department' => $request->has('notify_department') && $request->boolean('notify_department'),
-            'notify_all_properties' => $request->has('notify_all_properties') && $request->boolean('notify_all_properties'),
-            'notify_email' => $request->has('notify_email') && $request->boolean('notify_email'),
-            'email_frequency' => $request->input('email_frequency', 'immediate')
+        $validated = $request->validate([
+            'notify_department' => 'nullable|boolean',
+            'notify_all_properties' => 'nullable|boolean',
+            'notify_email' => 'nullable|boolean',
+            'email_frequency' => 'nullable|in:immediate,hourly,daily',
+            'notify_eol' => 'nullable|boolean',
+            'eol_reminder_days' => 'nullable|integer|min:1|max:365',
+        ]);
+
+        $user = $request->user();
+        $canNotifyAllProperties = $user->isSuperAdmin()
+            || $user->isRole('admin')
+            || $user->hasExecutiveOversight();
+
+        $notifyAllProperties = $canNotifyAllProperties && $request->boolean('notify_all_properties');
+        $notifyDepartment = $request->boolean('notify_department');
+        $hasScope = $notifyDepartment || $notifyAllProperties;
+
+        $notifyEmail = $hasScope && $request->boolean('notify_email');
+        $notifyEol = $hasScope && $request->boolean('notify_eol');
+
+        $emailFrequency = $validated['email_frequency'] ?? $user->email_frequency ?? 'immediate';
+        $eolReminderDays = isset($validated['eol_reminder_days'])
+            ? max(1, min(365, (int) $validated['eol_reminder_days']))
+            : ($user->eol_reminder_days ?? 30);
+
+        $user->update([
+            'notify_department' => $notifyDepartment,
+            'notify_all_properties' => $notifyAllProperties,
+            'notify_email' => $notifyEmail,
+            'email_frequency' => $emailFrequency,
+            'notify_eol' => $notifyEol,
+            'eol_reminder_days' => $eolReminderDays,
         ]);
 
         return Redirect::back()->with('status', 'notifications-updated');

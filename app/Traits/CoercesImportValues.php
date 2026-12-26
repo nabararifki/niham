@@ -34,6 +34,9 @@ trait CoercesImportValues
 
     private const EXCEL_SERIAL_MAX = 2958465;
 
+    /** Safe ceiling strictly inside assets.purchase_cost DECIMAL(18, 2) (< 10^16). */
+    private const MAX_DECIMAL_ABS = 999999999999999.99;
+
     /**
      * Coerce any cell value into a string. Cannot fail — every shape has a sensible
      * textual form, which is why a string-target column never invalidates a row.
@@ -161,6 +164,10 @@ trait CoercesImportValues
         }
 
         if (is_int($value) || is_float($value)) {
+            if (!is_finite((float) $value) || abs((float) $value) > self::MAX_DECIMAL_ABS) {
+                return ['value' => null, 'error' => $this->coerceToString($value)];
+            }
+
             return ['value' => $this->coerceToString($value), 'error' => null];
         }
 
@@ -206,6 +213,10 @@ trait CoercesImportValues
         }
 
         if (!is_numeric($cleaned)) {
+            return ['value' => null, 'error' => $raw];
+        }
+
+        if (abs((float) $cleaned) > self::MAX_DECIMAL_ABS) {
             return ['value' => null, 'error' => $raw];
         }
 

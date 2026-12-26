@@ -244,74 +244,15 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 items-start">
 
                             <!-- Tag (Alpine Combobox) -->
-                            <div
-                                x-data="{
-                                    open: false,
-                                    tag: @js(old('tag', '')),
-                                    allTags: @js($existingTags->pluck('tag')->values()),
-                                    get filteredTags() {
-                                        const q = (this.tag || '').trim().toLowerCase();
-                                        if (!q) return this.allTags.slice(0, 30);
-                                        return this.allTags.filter(t => String(t).toLowerCase().includes(q)).slice(0, 30);
-                                    },
-                                    selectTag(val) {
-                                        this.tag = val;
-                                        this.open = false;
-                                    }
-                                }"
-                                @click.outside="open = false"
-                                class="relative"
-                            >
-                                <x-input-label for="tag" :value="__('messages.asset_tag')" />
-                                <div class="relative mt-1">
-                                    <input
-                                        type="text"
-                                        id="tag"
-                                        name="tag"
-                                        x-model="tag"
-                                        @focus="open = true"
-                                        @input="open = true"
-                                        @keydown.escape="open = false"
-                                        autocomplete="off"
-                                        required
-                                        placeholder="{{ __('messages.select_or_type_a_new_tag') }}"
-                                        class="block w-full pr-10 text-base sm:text-sm rounded-md border-gray-300 dark:border-gray-700 dark:bg-gray-900/50 dark:text-gray-100 shadow-sm focus:ring-accent focus:border-accent placeholder-gray-400 dark:placeholder-gray-500"
-                                    />
-                                    <button
-                                        type="button"
-                                        @click="open = !open"
-                                        aria-label="Toggle tag suggestions"
-                                        class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                                    >
-                                        <svg class="w-4 h-4 transition-transform duration-150" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                                        </svg>
-                                    </button>
-                                </div>
-
-                                <ul
-                                    x-show="open && filteredTags.length > 0"
-                                    x-cloak
-                                    role="listbox"
-                                    class="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto rounded-md bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-lg divide-y divide-gray-100 dark:divide-gray-700/50"
-                                >
-                                    <template x-for="item in filteredTags" :key="item">
-                                        <li>
-                                            <button
-                                                type="button"
-                                                @mousedown.prevent="selectTag(item)"
-                                                @click="selectTag(item)"
-                                                x-text="item"
-                                                class="w-full text-left px-3 py-2.5 text-sm text-gray-800 dark:text-gray-100 hover:bg-indigo-50 dark:hover:bg-gray-700 active:bg-indigo-100 dark:active:bg-gray-600"
-                                            ></button>
-                                        </li>
-                                    </template>
-                                </ul>
-
-                                <div class="min-h-[1.25rem] mt-1">
-                                    <x-input-error :messages="$errors->get('tag')" />
-                                </div>
-                            </div>
+                            <x-combobox
+                                name="tag"
+                                id="tag"
+                                :label="__('messages.asset_tag')"
+                                :value="''"
+                                :options="$existingTags->pluck('tag')->values()"
+                                :placeholder="__('messages.select_or_type_a_new_tag')"
+                                :required="true"
+                            />
 
                             <!-- Serial Number -->
                             <div>
@@ -462,71 +403,39 @@
                             </div>
 
                             <!-- Location (Alpine Combobox) -->
-                            <div
-                                x-data="{
-                                    open: false,
-                                    location: @js(old('location', '')),
-                                    allLocations: @js($existingLocations->values()),
-                                    get filteredLocations() {
-                                        const q = (this.location || '').trim().toLowerCase();
-                                        if (!q) return this.allLocations.slice(0, 30);
-                                        return this.allLocations.filter(l => String(l).toLowerCase().includes(q)).slice(0, 30);
-                                    },
-                                    selectLocation(val) {
-                                        this.location = val;
-                                        this.open = false;
-                                    }
-                                }"
-                                @click.outside="open = false"
-                                class="relative"
-                            >
-                                <x-input-label for="location" :value="__('messages.locations')" />
-                                <div class="relative mt-1">
-                                    <input
-                                        type="text"
-                                        id="location"
-                                        name="location"
-                                        x-model="location"
-                                        @focus="open = true"
-                                        @input="open = true"
-                                        @keydown.escape="open = false"
-                                        autocomplete="off"
-                                        placeholder="{{ __('messages.select_or_type_a_new_location') }}"
-                                        class="block w-full pr-10 text-base sm:text-sm rounded-md border-gray-300 dark:border-gray-700 dark:bg-gray-900/50 dark:text-gray-100 shadow-sm focus:ring-accent focus:border-accent placeholder-gray-400 dark:placeholder-gray-500"
-                                    />
-                                    <button
-                                        type="button"
-                                        @click="open = !open"
-                                        aria-label="Toggle location suggestions"
-                                        class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                                    >
-                                        <svg class="w-4 h-4 transition-transform duration-150" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                                        </svg>
-                                    </button>
-                                </div>
+                            <x-combobox
+                                name="location"
+                                id="location"
+                                :label="__('messages.locations')"
+                                :value="''"
+                                :options="$existingLocations->values()"
+                                :placeholder="__('messages.select_or_type_a_new_location')"
+                                :required="false"
+                            />
 
-                                <ul
-                                    x-show="open && filteredLocations.length > 0"
-                                    x-cloak
-                                    role="listbox"
-                                    class="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto rounded-md bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-lg divide-y divide-gray-100 dark:divide-gray-700/50"
-                                >
-                                    <template x-for="item in filteredLocations" :key="item">
-                                        <li>
-                                            <button
-                                                type="button"
-                                                @mousedown.prevent="selectLocation(item)"
-                                                @click="selectLocation(item)"
-                                                x-text="item"
-                                                class="w-full text-left px-3 py-2.5 text-sm text-gray-800 dark:text-gray-100 hover:bg-indigo-50 dark:hover:bg-gray-700 active:bg-indigo-100 dark:active:bg-gray-600"
-                                            ></button>
-                                        </li>
-                                    </template>
-                                </ul>
+                            <!-- Service Type (Alpine Combobox) -->
+                            <x-combobox
+                                name="service_type"
+                                id="service_type"
+                                :label="__('messages.service_type')"
+                                :value="''"
+                                :options="$existingServiceTypes->values()"
+                                :placeholder="__('messages.select_or_type_a_new_service_type')"
+                                :required="false"
+                            />
 
+                            <!-- End of Life (EOL) Date -->
+                            <div>
+                                <x-input-label for="eol_date" :value="__('messages.eol_date')" />
+                                <x-text-input
+                                    id="eol_date"
+                                    name="eol_date"
+                                    type="date"
+                                    class="mt-1 block w-full text-base sm:text-sm"
+                                    :value="old('eol_date')"
+                                />
                                 <div class="min-h-[1.25rem] mt-1">
-                                    <x-input-error :messages="$errors->get('location')" />
+                                    <x-input-error :messages="$errors->get('eol_date')" />
                                 </div>
                             </div>
 
@@ -538,6 +447,8 @@
                                     name="purchase_cost"
                                     type="number"
                                     step="0.01"
+                                    min="0"
+                                    max="999999999999999"
                                     inputmode="decimal"
                                     class="mt-1 block w-full text-base sm:text-sm"
                                     value="{{ old('purchase_cost') }}"
@@ -601,6 +512,57 @@
 
                             <div class="min-h-[1.25rem] mt-1">
                                 <x-input-error :messages="$errors->get('remarks')" />
+                            </div>
+                        </div>
+
+                        {{-- Additional Attachments (Multi-Format, separate from primary photo) --}}
+                        <div class="pt-4 border-t border-gray-200/50 dark:border-gray-700/50"
+                             x-data="{
+                                files: [],
+                                onSelect(event) {
+                                    this.files = Array.from(event.target.files || []).map(f => ({
+                                        name: f.name,
+                                        size: f.size < 1024 ? f.size + ' B' : (f.size < 1048576 ? (f.size / 1024).toFixed(1) + ' KB' : (f.size / 1048576).toFixed(2) + ' MB'),
+                                        isImage: f.type.startsWith('image/')
+                                    }));
+                                }
+                             }">
+                            <x-input-label for="documents" :value="__('messages.additional_attachments')" />
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                {{ __('messages.additional_attachments_hint') }} {{ __('messages.max_files_info') }}
+                            </p>
+
+                            <input
+                                id="documents"
+                                name="documents[]"
+                                type="file"
+                                multiple
+                                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
+                                @change="onSelect($event)"
+                                class="mt-2 block w-full text-sm text-gray-700 dark:text-gray-200 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:uppercase file:tracking-wider file:bg-indigo-50 dark:file:bg-indigo-950/40 file:text-accent hover:file:bg-indigo-100 dark:hover:file:bg-indigo-900/50 file:cursor-pointer border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900/50 focus:outline-none focus:ring-2 focus:ring-accent focus:border-accent"
+                            />
+
+                            <template x-if="files.length > 0">
+                                <ul class="mt-3 space-y-1.5">
+                                    <template x-for="(file, idx) in files" :key="idx">
+                                        <li class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 text-xs">
+                                            <span class="truncate text-gray-800 dark:text-gray-200 font-medium" x-text="file.name"></span>
+                                            <div class="flex items-center gap-2 shrink-0">
+                                                <template x-if="file.isImage">
+                                                    <span class="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-accent font-medium">{{ __('messages.auto_compressed_badge') }}</span>
+                                                </template>
+                                                <span class="text-gray-500 dark:text-gray-400" x-text="file.size"></span>
+                                            </div>
+                                        </li>
+                                    </template>
+                                </ul>
+                            </template>
+
+                            <div class="min-h-[1.25rem] mt-1">
+                                <x-input-error :messages="$errors->get('documents')" />
+                                @foreach ($errors->get('documents.*') as $docErrors)
+                                    <x-input-error :messages="$docErrors" />
+                                @endforeach
                             </div>
                         </div>
 

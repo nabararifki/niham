@@ -419,14 +419,20 @@ class ProcessImportJob implements ShouldQueue
                 // already drops an unusable date or cost at save. What is new is
                 // that the drop is no longer silent — the review page can say which
                 // cell it was and what it contained.
-                $rawDate  = $getCombined('purchase_date');
-                $rawCost  = $getCombined('purchase_cost');
-                $dateCast = $this->coerceToDate($rawDate);
-                $costCast = $this->coerceToDecimal($rawCost);
+                $rawServiceType = trim($getCombined('service_type'));
+                $rawDate        = $getCombined('purchase_date');
+                $rawEolDate     = $getCombined('eol_date');
+                $rawCost        = $getCombined('purchase_cost');
+                $dateCast       = $this->coerceToDate($rawDate);
+                $eolCast        = $this->coerceToDate($rawEolDate);
+                $costCast       = $this->coerceToDecimal($rawCost);
 
                 $notes = [];
                 if ($dateCast['error'] !== null) {
                     $notes['purchase_date'] = $dateCast['error'];
+                }
+                if ($eolCast['error'] !== null) {
+                    $notes['eol_date'] = $eolCast['error'];
                 }
                 if ($costCast['error'] !== null) {
                     $notes['purchase_cost'] = $costCast['error'];
@@ -440,12 +446,14 @@ class ProcessImportJob implements ShouldQueue
                     'category_id'      => null,
                     'department_id'    => !$isExecutive ? $user->department_id : null,
                     'location'         => $getCombined('location'),
+                    'service_type'     => $rawServiceType,
                     'status'           => $status,
                     'model'            => $getCombined('model'),
                     'serial_number'    => $getCombined('serial_number'),
                     // On failure the raw text is kept, not blanked — the user cannot
                     // correct a value they can no longer see.
                     'purchase_date'    => $dateCast['value'] ?? $rawDate,
+                    'eol_date'         => $eolCast['value'] ?? $rawEolDate,
                     'purchase_cost'    => $costCast['value'] ?? ($rawCost ?: null),
                     'remarks'          => $getCombined('remarks'),
                     '_category_hint'   => $getCombined('category'),
